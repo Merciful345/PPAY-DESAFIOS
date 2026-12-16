@@ -1,0 +1,1 @@
+{"name":"desafios-ppay","private":true,"scripts":{"start":"node server.js","dev":"node server.js"},"dependencies":{"entities":"^9.0.0","pg":"^8.23.1"}}

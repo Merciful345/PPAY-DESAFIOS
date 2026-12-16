@@ -1,0 +1,7 @@
+{
+  "liveServer.settings.root": "/desafios/dist",
+  "liveServer.settings.host": "localhost",
+  "liveServer.settings.port": 3000,
+  "liveServer.settings.useLocalIp": false,
+  "liveServer.settings.NoBrowser": false
+}

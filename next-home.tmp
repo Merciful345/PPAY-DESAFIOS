@@ -1,0 +1,651 @@
+const $=id=>document.getElementById(id), esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const paths={flag:'M5 21V4Q9 1 13 4T21 4V15Q17 18 13 15T5 15',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',cal:'M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M8 15h2M14 15h2',plus:'M12 4v16M4 12h16',search:'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',edit:'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4',bag:'M4 7h16l1 14H3zM8 9V6a4 4 0 1 1 8 0v3',card:'M2 5h20v14H2zM2 10h20M6 15h4',phone:'M6 2h12v20H6zM11 18h2',bolt:'M14 2L4 14h7l-1 8 10-12h-7z'}
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'
+$('catalog').innerHTML=icon('grid')+'Catálogo';$('launch').innerHTML=icon('cal')+'Lanzamientos';$('searchbox').insertAdjacentHTML('afterbegin',icon('search'))
+let db,data,mode=false
+const date=(offset=0)=>{let d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'})}
+const fmt=s=>s.split('-').reverse().join('/')
+const sample=()=>['Compras en supermercados','Pago de servicios','Recarga de celular','Compras con tarjeta'].map((name,i)=>({id:'DES-00'+(i+1),name,code:['SUPER','SERVICIOS','RECARGA','TARJETA'][i],prize:'Reintegro',pct:[25,20,30,15][i],cap:[5000,3000,2000,4000][i],start:date([-10,-5,4,-40][i]),end:date([20,25,34,-10][i]),from:date([21,26,35,-9][i]),until:date([30,35,45,-2][i]),legal:'Ejemplo de promoción con un reintegro por persona.',type:['bag','bolt','phone','card'][i],demo:true,runs:[]}))
+function canonical(id){
+  return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)?id.toLowerCase():id
+}
+function pack(ids){
+  const unique=new Map()
+  for(const id of ids){
+    const key=canonical(id)
+    if(!unique.has(key))unique.set(key,id)
+  }
+  const keys=[...unique.keys()].sort(), chunks=[], ends=[]
+  for(let n=0;n<keys.length;n+=1000){
+    const page=keys.slice(n,n+1000)
+    ends.push(page.at(-1))
+    chunks.push(page.map(k=>unique.get(k)).join('\n'))
+  }
+  return {chunks,ends,count:keys.length,duplicates:ids.length-keys.length}
+}
+function importer(){
+  self.onmessage=async ({data})=>{
+    try{
+      const raw=typeof data.source==='string'?data.source:await data.source.text()
+      const ids=[], old=data.chunks||[]
+      let first=true, line=0
+      for(let v of raw.split(/\r\n?|\n/)){
+        line++
+        v=v.trim().replace(/^"([^"]+)"$/,'$1')
+        if(!v)continue
+        if(first&&/^(id|user_id|id_usuario|participant_id|client[ _-]?id|id[ _-]?cliente)$/i.test(v)){first=false;continue}
+        first=false
+        if(!/^[-a-zA-Z0-9_.:@]+$/.test(v))throw Error('Revisá la fila '+line+'. Usá una columna con un ID por línea.')
+        ids.push(v)
+      }
+      if(!ids.length&&!data.remove)throw Error('No hay IDs para importar.')
+      let all=old.flatMap(c=>c.split('\n'))
+      if(data.remove)all.splice(data.remove.start,data.remove.size)
+      const result=pack(all.concat(ids))
+      if(!result.count)throw Error('El lanzamiento necesita al menos un ID.')
+      self.postMessage(result)
+    }catch(e){self.postMessage({error:e.message})}
+  }
+}
+function requestValue(request){
+  return new Promise((resolve,reject)=>{
+    request.onsuccess=()=>resolve(request.result)
+    request.onerror=()=>reject(request.error)
+  })
+}
+function writeChunks(store,key,chunks){
+  chunks.forEach((chunk,index)=>store.put(chunk,[key,index]))
+}
+let req=indexedDB.open('panelDesafios',2)
+req.onupgradeneeded=()=>{
+  const database=req.result
+  const lists=database.createObjectStore('lists')
+  if(!database.objectStoreNames.contains('catalog')){database.createObjectStore('catalog');return}
+  const catalog=req.transaction.objectStore('catalog'), read=catalog.get(1)
+  read.onsuccess=()=>{
+    const records=read.result
+    if(!records)return
+    for(const d of records)for(const r of d.runs){
+      const {chunks,ends,count}=pack(r.ids)
+      r.key=crypto.randomUUID();r.ends=ends;r.count=count
+      writeChunks(lists,r.key,chunks)
+      delete r.ids
+    }
+    catalog.put(records,1)
+  }
+}
+let localRecords=[]
+req.onblocked=req.onerror=()=>console.warn('Copia local no disponible')
+req.onsuccess=async ()=>{
+  db=req.result
+  db.onversionchange=()=>db.close()
+  const stored=await requestValue(db.transaction('catalog').objectStore('catalog').get(1))
+  localRecords=(stored||[]).filter(d=>!d.demo)
+  if(remote)storageBar()
+}
+function readLocal(r){
+  return requestValue(db.transaction('lists').objectStore('lists').getAll(IDBKeyRange.bound([r.key,0],[r.key,r.ends.length])))
+}
+function readList(r){return api('list',{key:r.key})}
+function save(next,update){if(remote)return saveCloud(next,update)}
+const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
+const thisMonth=date().slice(0,7)
+const periodOf=d=>d.period||d.start.slice(0,7)
+const monthName=p=>months[Number(p.slice(5))-1]+' '+p.slice(0,4)
+const codeKey=v=>v.trim().toUpperCase().replace(/\s+/g,'').replace(/^(\d)([A-Z]{3})$/,'0$1$2')
+let period=thisMonth,home=true,year=Number(thisMonth.slice(0,4))
+function renderMonths(){
+ $('year').textContent=year
+ $('prevYear').disabled=year<=2000
+ $('nextYear').disabled=year>=2099
+ $('months').innerHTML=months.map((name,index)=>{
+   const p=year+'-'+String(index+1).padStart(2,'0')
+   const items=data.filter(d=>periodOf(d)===p)
+   const active=items.filter(d=>status(d)==='Activo').length
+   return `<button class="monthTile ${p===thisMonth?'currentMonth':''}" onclick="selectMonth('${p}')">
+     <span class="row between"><b>${name}</b>${p===thisMonth?'<span class="count">Actual</span>':icon(items.length?'cal':'plus')}</span>
+     <span class="monthDetails">${items.length?items.length+(items.length===1?' desafío':' desafíos')+(active?' · '+active+(active===1?' activo':' activos'):''):'Crear desafíos'}</span>
+   </button>`
+ }).join('')
+}
+function selectMonth(p,m=false){
+ period=p;year=Number(p.slice(0,4));home=false;view(m)
+}
+function changeMonth(step){
+ let n=Number(period.slice(0,4))*12+Number(period.slice(5))-1+step
+ if(n<24000||n>=25200)return
+ selectMonth(Math.floor(n/12)+'-'+String(n%12+1).padStart(2,'0'),mode)
+}
+$('home').onclick=()=>{home=true;view(false)}
+$('prevYear').onclick=()=>{year--;renderMonths()}
+$('nextYear').onclick=()=>{year++;renderMonths()}
+$('today').onclick=()=>selectMonth(thisMonth)
+$('prevMonth').onclick=()=>changeMonth(-1)
+$('nextMonth').onclick=()=>changeMonth(1)
+function view(m){
+ mode=m;storageBar()
+ $('home').classList.toggle('on',home)
+ $('catalog').classList.toggle('on',!home&&!m)
+ $('launch').classList.toggle('on',!home&&m)
+ $('title').textContent=home?'Gestión de desafíos':monthName(period)
+ $('titleActions').hidden=home
+ $('monthNav').hidden=home
+ $('calendar').hidden=!home
+ $('records').hidden=home
+ $('heading').textContent=m?'Lanzamientos':'Catálogo de desafíos'
+ $('add').innerHTML=icon('plus')+(m?'Gestionar IDs':'Nuevo desafío')
+ $('query').value=$('filter').value=''
+ $('prevMonth').disabled=period==='2000-01'
+ $('nextMonth').disabled=period==='2099-12'
+ render()
+}
+function listLabel(d,r){return r.day?fmt(r.day):'Lista de IDs'}
+const status=(d,r)=>(date()<d.start||date()<r?.day)?'Programado':date()>d.end?'Finalizado':'Activo'
+function percent(d){return d.pct==null||d.pct===''?'N/A':esc(d.pct)+'%'}
+function amount(d){return d.cap==null||d.cap===''?'N/A':'$'+Number(d.cap).toLocaleString('es-AR')}
+function render(){
+if(home){renderMonths();return}
+let rows=data.flatMap((d,i)=>(mode?d.runs:[null]).map((r,j)=>({d,i,r,j,state:status(d,r)}))).filter(({d,state})=>periodOf(d)===period&&(!$('filter').value||state===$('filter').value)&&[d.name,d.id,d.code].join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()))
+if(mode)rows.sort((a,b)=>(b.r.day||'').localeCompare(a.r.day||''))
+$('count').textContent=rows.length
+$('grid').innerHTML='<thead><tr>'+(mode?['Desafío','Lanzamiento','IDs habilitados','Estado','Acciones']:['Código (Data)','Premio','Vigencia','Estado','Lanzamientos','Acciones']).map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(({d,i,r,j,state})=>{
+let k=d.type||'flag',color=({bolt:'#dc7812',phone:'#087e70',card:'#3777da'})[k]||'#5a4ff8'
+return `<tr><td><div class="row"><span class="icon" style="color:${color};background:${color}15">${icon(k)}</span><div><button class="openDetail" title="Ver detalle del desafío" onclick="detail(${i})">${esc(d.code)}</button><small>CRM: ${esc(d.id||"N/A")}${d.demo?' · Ejemplo':''}</small></div></div></td>${r?'<td>'+listLabel(d,r)+'</td><td>'+r.count.toLocaleString('es-AR')+'</td>':'<td><b>'+esc(d.prize)+'</b><small>'+(percent(d)==='N/A'?'':percent(d)+' · ')+'Tope '+amount(d)+'</small></td><td>'+fmt(d.start)+' – '+fmt(d.end)+'</td>'}<td><span class="badge ${state}">${state}</span></td>${r?'':'<td><button class="plain link" onclick="list('+i+')">'+icon('cal')+d.runs.length+'</button></td>'}<td><div class="row"><button class="plain" title="Editar" onclick="${r?'run('+i+','+j+')':'edit('+i+')'}">${icon('edit')}</button>${r?'<button class="plain link" onclick="download('+i+','+j+')">Descargar IDs</button><button class="plain danger" title="Eliminar ID" onclick="removeFromList('+i+')">'+trashIcon()+'</button>':'<button class="plain link" title="Gestionar IDs" onclick="run('+i+')">'+icon(d.runs.length?'cal':'plus')+'</button><button class="plain danger" title="Eliminar desafío" aria-label="Eliminar desafío" onclick="confirmDelete('+i+')">'+trashIcon()+'</button>'}</div></td></tr>`
+}).join('')+'</tbody>'
+if(!rows.length)$('grid').innerHTML='<tr><td class="empty">'+($('query').value||$('filter').value?'No hay resultados para estos filtros.':mode?'Todavía no hay lanzamientos.':'Creá tu primer desafío para empezar.')+'</td></tr>'
+$('foot').innerHTML=(!mode&&data.some(d=>d.demo)?'<button class="plain link" onclick="clean()">Quitar ejemplos</button>':'')
+}
+function detail(i){
+  const d=data[i], state=status(d)
+  const fields=[
+    ['ID promo ganada (CRM)',esc(d.id||'N/A')],
+    ['Código requerido (Data)',esc(d.code)],
+    ['Premio',esc(d.prize)],
+    ['Tope promo',amount(d)],
+    ['% promo',percent(d)],
+    ['Vigencia del desafío',fmt(d.start)+' al '+fmt(d.end)],
+    ['Vigencia del premio',d.from && d.until ? fmt(d.from)+' al '+fmt(d.until) : 'N/A']
+  ]
+  show('Detalle del desafío',`
+    <div class="row between detailTop"><span class="badge ${state}">${state}</span>
+      <button class="plain link" onclick="edit(${i})">${icon('edit')} Editar desafío</button></div>
+    <h3 class="fullText">${esc(d.name)}</h3>
+    <dl class="info">${fields.map(([key,value])=>`<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    <div class="row between"><h3>Lanzamientos (${d.runs.length})</h3>
+      ${d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="plain link" onclick="run('+i+')">Cargar IDs</button>'}</div>
+    ${d.runs.map((r,j)=>`<article class="row between">
+      <div><b>${listLabel(d,r)}</b> · ${r.count.toLocaleString('es-AR')} IDs</div>
+      <div class="row"><button class="plain link" onclick="run(${i},${j})">Ver y editar IDs</button>
+      <button class="plain link" onclick="download(${i},${j})">Descargar</button></div>
+    </article>`).join('')||'<p>Sin lanzamientos registrados.</p>'}
+    <h3>Legales y contexto</h3><div class="fullText">${esc(d.legal)}</div>
+    <div class="row between detailBottom"><button class="plain danger" onclick="confirmDelete(${i})">${trashIcon()} Eliminar desafío</button>
+    <button onclick="$('modal').close()">Cerrar</button></div>`)
+}
+function trashIcon(){
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>'
+}
+function confirmDelete(i){
+  const d=data[i], total=d.runs.reduce((n,r)=>n+r.count,0)
+  show('¿Eliminar este desafío?',`
+    <h3 class="fullText">${esc(d.name)}</h3>
+    <div class="fullText">Código ${esc(d.code)} · CRM ${esc(d.id||'N/A')}</div>
+    <p>También se eliminarán los lanzamientos de este desafío (${d.runs.length}) y sus listas de participantes (${total.toLocaleString('es-AR')} registros). Las listas de otros desafíos se conservarán.</p>
+    <p><b>Esta acción no se puede deshacer.</b></p>
+    <div class="row between"><button id="cancelDelete">Cancelar</button>
+    <button class="destructive" id="deleteNow">Eliminar desafío</button></div>`)
+  $('cancelDelete').onclick=()=>detail(i)
+  $('cancelDelete').focus()
+  $('deleteNow').onclick=()=>{
+    if(data[i]!==d)return
+    $('deleteNow').disabled=true
+    save(data.filter((_,index)=>index!==i))
+  }
+}
+function clean(){if(confirm('¿Quitar los desafíos de ejemplo?'))save(data.filter(d=>!d.demo))}
+function show(title,html){$('caption').textContent=title;$('body').innerHTML=html;$('err').textContent='';$('modal').showModal();$('modal').scrollTop=0}
+function actions(){return '<div class="row wide between"><small>Los cambios válidos se guardan automáticamente.</small><button type="button" class="primary" onclick="finishDialog()">Cerrar</button></div>'}
+function edit(i=-1){
+let d=data[i]||{runs:[],period}
+show((i<0?'Nuevo desafío':'Editar desafío')+' · '+monthName(periodOf(d)),'<form id="form"><small class="wide">Si no aplican, dejá en blanco el ID de CRM, el tope, el porcentaje o ambas fechas del premio. Se mostrarán como N/A.</small>'+[['id','ID promo ganada (CRM)'],['code','Código requerido (Data)'],['name','Desafío'],['prize','Premio'],['cap','Tope promo ($)','number'],['pct','% promo','number'],['start','Desafío desde','date'],['end','Desafío hasta','date'],['from','Premio desde','date'],['until','Premio hasta','date']].map(([key,label,type='text'])=>`<label>${label}<input ${["code","name","prize","start","end"].includes(key)?"required":""} name="${key}" type="${type}" value="${esc(d[key]??'')}" ${type==='number'?'min="0" step="0.01"'+(key==='pct'?' max="100"':''):''}></label>`).join('')+'<label class="wide">Legales y contexto del desafío<textarea required rows="4" name="legal">'+esc(d.legal||'')+'</textarea></label>'+actions()+'</form>')
+const form=$('form')
+let dirty=false,timer,writing=false,closing=false
+const uid=d.uid||crypto.randomUUID()
+async function flush(){
+  clearTimeout(timer)
+  if(!form.isConnected||writing)return
+  if(!dirty){if(closing)$('modal').close();return}
+  if(!form.checkValidity()){
+    if(closing&&confirm('Hay campos incompletos. ¿Descartar los cambios sin guardar?'))$('modal').close()
+    closing=false;return
+  }
+  const x=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]))
+  if(['n/a','na'].includes(x.id.toLowerCase()))x.id=''
+  const duplicate=data.some(a=>a.uid!==uid&&periodOf(a)===periodOf(d)&&codeKey(a.code)===codeKey(x.code))
+  const error=duplicate?'Ese código ya existe en el mes elegido.':['code','name','prize','start','end','legal'].some(k=>!x[k])?'Completá los campos obligatorios.':Boolean(x.from)!==Boolean(x.until)?'Completá ambas fechas del premio o dejá las dos vacías.':x.start>x.end||x.from>x.until?'Revisá las fechas de inicio y fin.':d.runs.some(r=>r.day>x.end)?'Hay lanzamientos posteriores al fin del desafío.':''
+  if(error){
+    $('err').textContent=error
+    if(closing&&confirm(error+' ¿Descartar los cambios pendientes?'))$('modal').close()
+    closing=false;return
+  }
+  const next=data.slice(),obj={...d,...x,uid,period:periodOf(d),demo:false}
+  const pos=next.findIndex(a=>a.uid===uid)
+  if(pos<0)next.unshift(obj);else next[pos]=obj
+  writing=true;dirty=false
+  const ok=await saveCloud(next,null,true)
+  writing=false
+  if(!ok){dirty=true;closing=false;return}
+  d=obj
+  if(dirty){timer=setTimeout(flush,closing?0:950);return}
+  if(closing)$('modal').close()
+}
+form.oninput=()=>{
+  dirty=true;clearTimeout(timer)
+  if(!writing)$('err').textContent=''
+  timer=setTimeout(flush,1100)
+}
+form.onsubmit=e=>{e.preventDefault();flush()}
+form.finish=()=>{closing=true;flush()}
+form.unsaved=()=>dirty||writing
+}
+function authorize(title,description,action,submitText='Confirmar'){
+ const box=document.createElement('dialog')
+ box.className='accessBox'
+ box.innerHTML=`<h2>${esc(title)}</h2><p class="fullText">${esc(description)}</p>
+ <form><label class="wide">Contraseña actual<input name="current" autocomplete="current-password" type="password" required maxlength="256"></label>
+
+ <div class="wide danger" role="alert"></div><div class="row between wide"><button type="button">Cancelar</button><button class="primary" type="submit">${esc(submitText)}</button></div></form>`
+ document.body.append(box)
+ const form=box.querySelector('form'),error=box.querySelector('[role=alert]')
+ let busy=false
+ return new Promise(resolve=>{
+  box.oncancel=e=>{if(busy)e.preventDefault()}
+  box.onclose=()=>{form.reset();box.remove();resolve(false)}
+  form.querySelector('[type=button]').onclick=()=>box.close()
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   if(busy)return
+   const {current}=form.elements
+   busy=true;error.textContent='Verificando…'
+   for(const b of form.querySelectorAll('button'))b.disabled=true
+   try{
+    const result=await action(current.value)
+    resolve(result);box.close()
+   }catch(e){
+    error.textContent=cloudMessage(e);current.value='';current.focus()
+   }finally{busy=false;for(const b of form.querySelectorAll('button'))b.disabled=false}
+  }
+  box.showModal()
+ })
+}
+async function removeClient(i,id){
+ const d=data[i],ver=revision
+ if(!d||!id||pendingCloud)return
+ pendingCloud=true
+ try{
+  const snap=await authorize('Eliminar ID','Se quitará el ID '+id+' de '+d.code+' y de todas sus cargas anteriores. Los demás participantes se conservarán.',password=>api('remove-id',{password,id,uid:d.uid,revision:ver}),'Eliminar ID')
+  if(snap)setRemote(snap)
+ }finally{pendingCloud=false}
+}
+function removeFromList(i){
+ const d=data[i]
+ show('Eliminar ID · '+d.code,'<form id="removeForm"><label class="wide">ID de cliente<input type="text" required autocomplete="off" name="client" placeholder="Ingresá el ID completo"></label><button class="destructive wide">Eliminar ID</button></form>')
+ $('removeForm').onsubmit=e=>{e.preventDefault();removeClient(i,e.target.elements.client.value.trim())}
+}
+function list(i){let d=data[i];show('Lanzamientos · '+d.code,`<p>${esc(d.name)}</p>`+d.runs.map((r,j)=>`<article class="row between">${listLabel(d,r)} · ${r.count} IDs<button onclick="run(${i},${j})">Editar</button></article>`).join('')+`<p>${d.runs.length?'':'Sin lanzamientos registrados.'}</p>${d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="primary" onclick="run('+i+')">Cargar IDs</button>'}`)}
+function run(i=-1,j=-1){
+if(i<0&&!data.some(x=>periodOf(x)===period))return show('Nuevo lanzamiento','<p>Primero necesitás un desafío.</p><button class="primary" onclick="edit()">Nuevo desafío</button>')
+if(i>=0&&data[i].runs.length)j=0
+let r=data[i]?.runs[j]
+show(r?'Modificar lista de IDs':'Cargar IDs',`<form id="form"><label class="wide">Desafío<select id="pick" required ${r?'disabled':''}><option value="" disabled ${i<0?"selected":""}>Seleccioná un desafío</option>${data.map((d,n)=>periodOf(d)!==(i<0?period:periodOf(data[i]))?'':'<option value="'+n+'" '+(i===n?'selected':'')+'>'+esc(d.code)+' · '+esc(d.name)+'</option>').join('')}</select></label><small class="wide" id="range"></small><label class="wide">Cómo cargar los IDs<select id="operation"><option value="append">Agregar a la lista</option><option value="replace">Reemplazar la lista completa</option></select></label>
+<label class="wide">Archivo CSV o TXT<input type="file" id="file" accept=".csv,.txt"></label>
+<label class="wide">O pegá la columna client_id<textarea rows="3" id="ids" spellcheck="false" placeholder="Pegá acá los IDs, uno por línea"></textarea></label>
+<div class="wide"><button type="button" id="applyIds">Procesar IDs escritos</button><small>Al pegar o elegir un archivo, la carga empieza automáticamente. Los IDs válidos se guardan automáticamente.</small></div>
+<div class="wide"><b id="summary" role="status"></b><div id="preview" hidden>
+<div class="row between"><button type="button" id="prevPage">Anterior</button><span id="pageNum"></span><button type="button" id="nextPage">Siguiente</button></div>
+<textarea id="pageIds" aria-label="IDs de esta página" rows="5" spellcheck="false" wrap="off"></textarea>
+<button type="button" id="editPage">Aplicar cambios de esta página</button></div></div>${actions()}</form>`)
+let range=()=>{const d=data[$('pick').value];$('range').textContent=d?d.code+' · Vigencia del '+fmt(d.start)+' al '+fmt(d.end):'Elegí el desafío antes de cargar los IDs.';for(const id of ['file','ids','operation','applyIds'])$(id).disabled=!d}
+$('pick').onchange=()=>{
+ const n=Number($('pick').value)
+ if(data[n]?.runs.length){run(n,0);return}
+ range()
+};range()
+const form=$('form'), area=$('ids'), summary=$('summary'), preview=$('preview'), pageIds=$('pageIds')
+const submit=form.querySelector('.primary')
+let lastDuplicates, chunks=[], ends=r?.ends||[], count=r?.count||0, page=0, changed=false, busy=false, worker, dirty=false
+function lock(value){
+  busy=value
+  for(const el of form.querySelectorAll('input,textarea,button,select'))el.disabled=value
+  $('pick').disabled=value||!!r
+  if(!value)range()
+  if(count&&r)$('range').textContent=data[Number($('pick').value)].code+' · Ya tiene una lista. Para cambiarla necesitás la contraseña.'
+  submit.disabled=value
+  $('prevPage').disabled=value||page===0
+  $('nextPage').disabled=value||(page+1)*100>=count
+}
+function display(duplicates){
+  dirty=false
+  preview.hidden=!count
+  summary.textContent=count.toLocaleString('es-AR')+' IDs únicos'+(duplicates===undefined?'':' · '+duplicates.toLocaleString('es-AR')+' duplicados omitidos')
+  page=Math.min(page,Math.max(0,Math.ceil(count/100)-1))
+  const offset=(page%10)*100
+  pageIds.value=count?chunks[Math.floor(page/10)].split('\n').slice(offset,offset+100).join('\n'):''
+  $('pageNum').textContent=(page*100+1)+'–'+Math.min(count,(page+1)*100)+' de '+count.toLocaleString('es-AR')
+  lock(false)
+}
+function fail(message){
+  closing=false
+  if(worker)worker.terminate()
+  lock(false)
+  summary.textContent=count.toLocaleString('es-AR')+' IDs en la lista'
+  $('err').textContent=message
+}
+function processList(source,editing=false){
+  clearTimeout(inputTimer)
+  if(busy)return
+  if(!$('pick').value){$('err').textContent='Seleccioná un desafío.';return}
+  if(dirty&&!editing){$('err').textContent='Aplicá los cambios de la página antes de importar.';return}
+  const replace=!editing&&$('operation').value==='replace'
+  if(replace&&count&&!confirm('¿Reemplazar los '+count+' IDs de este lanzamiento?'))return
+  lock(true);$('err').textContent='';summary.textContent='Procesando IDs y eliminando duplicados…'
+  try{
+    const url=URL.createObjectURL(new Blob([canonical.toString(), '\n',pack.toString(),'\n(',importer.toString(),')()'],{type:'text/javascript'}))
+    worker=new Worker(url)
+    URL.revokeObjectURL(url)
+    worker.onerror=()=>fail('No se pudo procesar la lista. Probá de nuevo.')
+    worker.onmessage=({data:result})=>{
+      worker.terminate()
+      if(result.error)return fail(result.error)
+      chunks=result.chunks;count=result.count;ends=result.ends;changed=true
+      if(!editing)page=0
+      area.value='';$('operation').value='append'
+      lastDuplicates=result.duplicates
+      display(lastDuplicates)
+      persistList()
+    }
+    worker.postMessage({source,chunks:replace?[]:chunks,remove:editing?{start:page*100,size:100}:null})
+  }catch(e){fail('No se pudo iniciar el procesamiento de IDs.')}
+}
+$('modal').addEventListener('close',()=>worker?.terminate(),{once:true})
+area.onpaste=e=>{
+  e.preventDefault()
+  const text=e.clipboardData.getData('text/plain')
+  if(text)processList(text)
+}
+$('file').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)processList(file)}
+$('applyIds').onclick=()=>processList(area.value)
+pageIds.onpaste=e=>{if(e.clipboardData.getData('text/plain').length>10000){e.preventDefault();$('err').textContent='Para cargas masivas usá el campo client_id de arriba.'}}
+
+$('editPage').onclick=()=>processList(pageIds.value,true)
+function navigate(delta){
+  if(dirty){$('err').textContent='Aplicá los cambios antes de cambiar de página.';return}
+  page+=delta;display()
+}
+$('prevPage').onclick=()=>navigate(-1)
+$('nextPage').onclick=()=>navigate(1)
+if(r){
+  lock(true);summary.textContent='Abriendo lista…'
+  readList(r).then(values=>{if(form.isConnected&&$('modal').open){chunks=values;display();if(closing)form.finish()}}).catch(()=>{if(form.isConnected)$('err').textContent='No se pudo abrir la lista. Cerrá y volvé a intentar.'})
+}else display()
+let inputTimer,closing=false
+function queueInput(){
+  clearTimeout(inputTimer)
+  inputTimer=setTimeout(()=>{
+    if(!form.isConnected||busy)return
+    if(dirty)processList(pageIds.value,true)
+    else if(area.value.trim())processList(area.value)
+  },1600)
+}
+area.oninput=queueInput
+pageIds.oninput=()=>{dirty=true;queueInput()}
+async function persistList(){
+  if(busy||!count||!changed||!$('pick').value)return
+  const n=Number($('pick').value),day=r?.day||'',d=data[n]
+  const next=data.slice(),runs=d.runs.slice(),key=crypto.randomUUID()
+  const pos=r?j:runs.length
+  runs[pos]={day,key,count,ends}
+  next[n]={...d,runs,demo:false}
+  lock(true);summary.textContent=''
+  const ok=await saveCloud(next,{key,chunks},true)
+  if(!form.isConnected)return
+  if(ok){
+    r=runs[pos];j=pos;changed=false
+    $('caption').textContent='Modificar lista de IDs'
+    display(lastDuplicates)
+    if(closing)$('modal').close()
+  }else{
+    closing=false;lock(false)
+    summary.textContent='Lista sin guardar.'
+    if($('err').textContent.startsWith('Operación cancelada'))$('modal').close()
+  }
+}
+form.unsaved=()=>busy||dirty||changed||!!area.value.trim()
+form.finish=()=>{
+  clearTimeout(inputTimer)
+  if(busy){if(!worker&&!pendingCloud){$('modal').close();return}closing=true;return}
+  if($('err').textContent&&form.unsaved()){
+    if(confirm('¿Cerrar sin guardar los cambios pendientes?'))$('modal').close()
+    return
+  }
+  closing=true
+  if(dirty)processList(pageIds.value,true)
+  else if(area.value.trim())processList(area.value)
+  else if(changed)persistList()
+  else $('modal').close()
+}
+form.onsubmit=e=>{e.preventDefault();form.finish()}
+}
+async function download(i,j){let d=data[i],r=d.runs[j],chunks=await readList(r),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([chunks.join('\n').replaceAll('\n','\r\n')],{type:'text/plain'}));a.download='ids-'+(d.id||d.code)+'-'+(r.day||'lista-'+(j+1))+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('catalog').onclick=()=>selectMonth(period);$('launch').onclick=()=>selectMonth(period,true);$('query').oninput=$('filter').onchange=render;$('add').onclick=()=>mode?run():edit();$('closeBtn').onclick=()=>$('modal').close()
+
+async function clientMatches(records,id){
+  if(!id)return []
+  const found=new Set(await api('lookup',{id}))
+  return records.flatMap(d=>d.runs.filter(r=>found.has(r.key)).map(r=>({d,r})))
+}
+let sequence=0
+async function lookupClient() {
+  const token=++sequence
+  const id = $('clientId').value.trim()
+  const results = $('matches')
+  if (!id) {
+    results.textContent = 'Ingresá el ID completo.'
+    return
+  }
+  let matches;results.textContent='Buscando…';try{matches=await clientMatches(data,id)}catch{if(token===sequence)results.textContent='No se pudo consultar la lista.';return}if(token!==sequence)return
+  if (!matches.length) {
+    results.textContent = data.some(d => d.runs.length)
+      ? 'El ID '+id+' no figura en las listas de participantes cargadas.'
+      : 'Todavía no hay listas cargadas. Agregá un lanzamiento con los IDs habilitados.'
+    return
+  }
+  matches.sort((a,b)=>periodOf(b.d).localeCompare(periodOf(a.d))||a.d.code.localeCompare(b.d.code,'es',{numeric:true}))
+  results.innerHTML='<div class="row between"><h2>'+matches.length+(matches.length===1?' desafío encontrado':' desafíos encontrados')+'</h2><small>Cliente '+esc(id)+'</small></div><div class="matchCards">'+
+   matches.map(({d,r})=>{
+    const state=status(d,r),index=data.indexOf(d)
+    return `<article>
+     <div class="row between"><button class="openDetail" onclick="detail(${index})">${esc(d.code)}</button><span class="badge ${state}">${state}</span></div>
+     <small>${monthName(periodOf(d))} · CRM · ${esc(d.id||'N/A')}</small>
+     <h3>${esc(d.name)}</h3>
+     <div class="matchPrize">${esc(d.prize)}</div>
+     <div>Tope ${amount(d)} · Promo ${percent(d)}</div>
+     <small>Desafío · ${fmt(d.start)} al ${fmt(d.end)}</small>
+     <small>Premio · ${d.from&&d.until?fmt(d.from)+' al '+fmt(d.until):'N/A'}</small>
+     <details><summary>Legales y contexto</summary><div class="fullText">${esc(d.legal)}</div></details>
+     <button type="button" class="plain danger removeMatch" data-index="${index}">Eliminar ID de ${esc(d.code)}</button>
+    </article>`
+   }).join('')+'</div>'
+}
+$('matches').addEventListener('click',e=>{
+ const b=e.target.closest('.removeMatch')
+ if(b)removeClient(Number(b.dataset.index),$('clientId').value.trim())
+})
+$('lookup').onsubmit = event => { event.preventDefault(); lookupClient() }
+$('clientId').oninput = () => { sequence++; $('matches').textContent = '' }
+
+﻿let remote=false, revision=0, pendingCloud=false
+async function api(path,body={}){
+ const res=await fetch('http://127.0.0.1:3011/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:180000),body:JSON.stringify(body)})
+ if(path==='workbook'&&!res.ok&&res.status!==401){const error=await res.json();throw Error(error.message||'No se pudo completar la importación. Volvé a revisar la URL.')}
+ if(res.status===401)throw Error('Contraseña incorrecta.')
+ if(res.status===423)throw Error('Solo se admite una lista por desafío.')
+ if(res.status===404)throw Error('El ID no figura en este desafío.')
+ if(!res.ok)throw Error(res.status===409?'Los datos cambiaron en otra sesión. Actualizá la página antes de continuar.':res.status===413?'La carga supera los 96 MB.':'No se pudo completar la operación. Volvé a intentar.')
+ return res.json()
+}
+function cloudMessage(e){
+ return e instanceof TypeError?'No se pudo conectar. Volvé a intentar.':e.message
+}
+function setRemote(snapshot){
+ remote=true;revision=snapshot.revision;data=snapshot.records
+ $('appMain').inert=false
+ $('modal').close();view(mode)
+ if($('matches').textContent)lookupClient()
+}
+let retryTimer
+function storageBar(){
+ const offer=revision===0&&!data.length&&localRecords.length
+ $('storage').innerHTML=offer?'<button class="plain link" onclick="reviewImport()">Importar copia local ('+localRecords.length+')</button>':''
+}
+async function connectCloud(){
+ if(pendingCloud)return
+ clearTimeout(retryTimer)
+ pendingCloud=true
+ $('appMain').inert=true
+ $('storage').textContent=''
+ if(!remote)$('heading').textContent='Cargando catálogo…'
+ try{
+  setRemote(await api('catalog'))
+ }catch(e){
+  $('storage').textContent='No se pudieron cargar los datos. Reintentando…'
+  if(!remote)$('heading').textContent='Cargando catálogo…'
+  retryTimer=setTimeout(connectCloud,5000)
+ }finally{pendingCloud=false}
+}
+function reviewImport(){
+ if(!remote||revision!==0||data.length||!localRecords.length)return
+ const total=localRecords.reduce((n,d)=>n+d.runs.reduce((m,r)=>m+r.count,0),0)
+ show('Importar copia local','<p>Se subirán '+localRecords.length+' desafíos y '+total.toLocaleString('es-AR')+' registros de participantes. La copia en este navegador se conserva.</p><button id="migrate" class="primary">Importar datos</button>')
+ $('migrate').onclick=async()=>{
+  pendingCloud=true;$('closeBtn').disabled=true
+  $('body').textContent='Importando…'
+  try{
+   const uploads={}
+   for(const d of localRecords)for(const r of d.runs)uploads[r.key]=await readLocal(r)
+   await pushCloud(localRecords,uploads,revision,[])
+  }catch(e){$('body').textContent=cloudMessage(e)}
+  finally{pendingCloud=false;$('closeBtn').disabled=false}
+ }
+}
+async function pushCloud(next,uploads,ver,removed){
+ const records=next.map(d=>({...d,uid:d.uid||crypto.randomUUID(),runs:d.runs.map(({key,day,count})=>({key,day,count}))}))
+ setRemote(await api('save',{records,revision:ver,uploads,removed}))
+}
+async function saveCloud(next,update,keepOpen=false){
+ if(pendingCloud)return false
+ pendingCloud=true
+ const msg=$('err')
+ msg.textContent='Guardando…'
+ msg.classList.add('saving')
+ try{
+  const records=next.filter(d=>!data.includes(d)).map(d=>({...d,uid:d.uid||crypto.randomUUID(),runs:d.runs.map(({key,day,count})=>({key,day,count}))}))
+  const removed=data.filter(d=>!next.some(x=>x.uid===d.uid)).map(d=>d.uid)
+  const payload={delta:true,records,revision,uploads:update?{[update.key]:update.chunks}:{},removed}
+  const original=update&&data.find(d=>d.uid===records[0]?.uid)
+  const needsKey=removed.length||original?.runs.length||original?.hadList
+  const result=needsKey?await authorize(removed.length?'Eliminar desafío':'Modificar lista de IDs',removed.length?'Confirmá con tu contraseña para eliminar el desafío y sus participantes.':'Se actualizará la única lista de '+original.code+' con '+records[0].runs[0].count.toLocaleString('es-AR')+' IDs únicos. Se conservarán solo los IDs de la lista resultante.',async password=>{
+    await api('verify',{password})
+    return password
+  }):null
+  if(needsKey&&!result)throw Error('Operación cancelada. No se guardaron cambios.')
+  const response=await api('save',{...payload,password:result||undefined})
+  revision=response.revision;data=next
+  render();storageBar()
+  if($('matches').textContent)lookupClient()
+  msg.textContent=''
+  if(!keepOpen)$('modal').close()
+  return true
+ }catch(e){
+  msg.textContent=cloudMessage(e)
+  $('body').querySelectorAll('button').forEach(b=>b.disabled=false)
+  return false
+ }finally{pendingCloud=false;msg.classList.remove('saving')}
+}
+function finishDialog(){
+  const form=$('form')
+  if(form?.finish)return form.finish()
+  if(!pendingCloud)$('modal').close()
+}
+$('closeBtn').onclick=finishDialog
+$('modal').addEventListener('cancel',e=>{e.preventDefault();finishDialog()})
+window.addEventListener('beforeunload',e=>{
+ if(pendingCloud||$('form')?.unsaved?.()){e.preventDefault();e.returnValue=''}
+})
+let checking=false
+async function syncChanges(){
+  if(document.querySelector(".accessBox")||checking||!remote||pendingCloud||document.hidden||$('modal').open)return
+  checking=true
+  const initial=revision
+  try{
+    const status=await api('revision')
+    if(status.revision<=initial)return
+    const snap=await api('catalog')
+    if(pendingCloud||$('modal').open||revision!==initial)return
+    revision=snap.revision;data=snap.records
+    render();storageBar()
+    if($('matches').textContent)lookupClient()
+  }catch{}finally{checking=false}
+}
+setInterval(syncChanges,30000)
+window.addEventListener('focus',syncChanges)
+$('modal').addEventListener('close',syncChanges)
+connectCloud()
+
+async function openBook(){
+ show('Importar · '+monthName(period),`<p>Al iniciar el servicio y cada hora, se crean los desafíos nuevos con sus IDs. Los códigos existentes se omiten, aunque cambien sus listas.</p>
+ <form id="bookForm"><label class="wide">URL del libro mensual<input type="url" name="url" required disabled></label>
+ <button class="primary wide" disabled>Revisar pestañas</button></form><div id="bookPreview" aria-live="polite"></div>`)
+ const form=$('bookForm'),out=$('bookPreview'),input=form.elements.url
+ let current
+ try{
+   current=(await api('book-source',{period})).url
+   if(!form.isConnected)return
+   input.value=current
+   lockBook(false)
+ }catch(e){if(form.isConnected)$('err').textContent=cloudMessage(e);return}
+ function lockBook(v){
+   pendingCloud=v
+   $('closeBtn').disabled=v
+   for(const el of [input,form.querySelector('button'),$('applyBook')])if(el)el.disabled=v
+ }
+ input.oninput=()=>{out.textContent='';$('err').textContent=''}
+ form.onsubmit=async e=>{
+   e.preventDefault()
+   if(pendingCloud)return
+   const url=input.value.trim()
+   lockBook(true);$('err').textContent='';out.textContent='Buscando códigos nuevos…'
+   try{
+    const result=await api('workbook',{url,period})
+    const switchBook=result.url!==current
+    out.innerHTML='<div class="bookTable"><table><thead><tr><th>Data</th><th>IDs nuevos</th><th>Estado</th></tr></thead><tbody>'+
+      result.rows.map(r=>'<tr><td><b>'+esc(r.code)+'</b></td><td>'+(r.count==null?'—':r.count.toLocaleString('es-AR'))+'</td><td style="white-space:normal">'+esc(r.action)+'</td></tr>').join('')+
+      '</tbody></table></div>'+
+      (switchBook?'<p>El enlace se usará para las próximas revisiones de este mes.</p>':'')+
+      (result.changes||switchBook?'<button id="applyBook" class="primary">'+(result.changes?'Crear desafíos nuevos':'Usar este enlace')+'</button>':'<p>No hay desafíos nuevos listos para importar.</p>')
+    if($('applyBook'))$('applyBook').onclick=async()=>{
+     const button=$('applyBook'),label=button.textContent
+     lockBook(true);$('err').textContent=''
+     try{
+       button.textContent='Guardando…'
+       const applied=await api('workbook',{url,period,apply:true,signature:result.signature})
+       setRemote(applied.snapshot||await api('catalog'))
+       show('Revisión completa','<p>Desafíos creados: '+applied.changes+'. Los anteriores conservan sus datos y sus listas.</p>')
+     }catch(e){$('err').textContent=cloudMessage(e)}
+     finally{lockBook(false);button.textContent=label}
+    }
+   }catch(e){out.textContent='';$('err').textContent=cloudMessage(e)}
+   finally{lockBook(false)}
+ }
+}
+$('importBook').onclick=openBook

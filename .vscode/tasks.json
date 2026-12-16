@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "tasks": [{
+    "label": "Desaf?os - servicio local Supabase",
+    "type": "process",
+    "command": "node",
+    "args": ["${workspaceFolder}/api.js"],
+    "options": {"cwd": "${workspaceFolder}"},
+    "runOptions": {"runOn": "folderOpen", "instanceLimit": 1},
+    "presentation": {"reveal": "silent", "panel": "dedicated"},
+    "isBackground": true,
+    "problemMatcher": []
+  }]
+}
