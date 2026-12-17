@@ -4,14 +4,11 @@ const access=require('./access')
 const origin='http://localhost:3000'
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const check=(ok,code=400)=>{if(!ok)throw Object.assign(Error('Solicitud inválida'),{status:code})}
-const canonical=id=>uuid.test(id)?id.toLowerCase():id
+const blocks=require('./bloques')
 async function catalog(c){
   const {rows:[{revision}]}=await c.query('select revision from desafios_ppay.control where id=1')
   const {rows}=await c.query("select d.clave,d.datos,coalesce(jsonb_agg(jsonb_build_object('key',l.clave,'count',l.cantidad,'day',coalesce(to_char(l.dia,'YYYY-MM-DD'),'')) order by l.orden) filter(where l.clave is not null),'[]') runs from desafios_ppay.desafios d left join desafios_ppay.lanzamientos l on l.desafio=d.clave group by d.clave order by d.orden")
-  for(const row of rows)if(row.runs.length>1){
-    const result=await c.query('select count(distinct p.normalizado)::int n from desafios_ppay.participantes p join desafios_ppay.lanzamientos l on l.clave=p.lanzamiento where l.desafio=$1',[row.clave])
-    row.runs=[{...row.runs[0],count:result.rows[0].n,combined:true}]
-  }
+
   return {revision,records:rows.map(({clave,datos,runs})=>({...datos,uid:clave,runs}))}
 }
 async function persist(c,{revision,records,uploads={},removed=[],delta=false,password,newOnly=false}){
@@ -65,15 +62,7 @@ async function persist(c,{revision,records,uploads={},removed=[],delta=false,pas
       if(old.length||prior.get(uid)?.hadList)access.verify(password)
       if(old.length)await c.query('delete from desafios_ppay.lanzamientos where desafio=$1',[uid])
       await c.query('insert into desafios_ppay.lanzamientos values($1,$2,$3,$4,$5)',[r.key,uid,r.day||null,r.count,pos])
-      let count=0
-      for(let first=0;first<chunks.length;first+=50){
-        const ids=chunks.slice(first,first+50).flatMap(s=>s.split('\n'))
-        check(ids.every(id=>/^[-a-zA-Z0-9_.:@]{1,512}$/.test(id)))
-        count+=ids.length
-        await c.query("insert into desafios_ppay.participantes select $1,v,case when v ~* '^[a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12}$' then lower(v) else v end from unnest($2::text[]) as t(v)",[r.key,ids])
-      }
-      check(count===r.count)
-
+      await blocks.save(c,r.key,chunks,r.count)
     }
   }
   return delta?ver.rows[0]:catalog(c)
@@ -83,16 +72,15 @@ async function removeId(c,{uid,id,revision,password}){
   check(uuid.test(uid)&&typeof id==='string'&&id.trim()&&Number.isInteger(revision))
   const ver=await c.query('update desafios_ppay.control set revision=revision+1 where id=1 and revision=$1 returning revision',[revision])
   check(ver.rowCount===1,409)
-  const deleted=await c.query('delete from desafios_ppay.participantes p using desafios_ppay.lanzamientos l where p.lanzamiento=l.clave and l.desafio=$1 and p.normalizado=$2 returning p.lanzamiento',[uid,canonical(id.trim())])
-  check(deleted.rowCount>0,404)
-  const keys=deleted.rows.map(x=>x.lanzamiento)
+  const keys=await blocks.remove(c,uid,id.trim())
+  check(keys.length,404)
   await c.query('delete from desafios_ppay.lanzamientos where clave=any($1::uuid[]) and cantidad=1',[keys])
   await c.query('update desafios_ppay.lanzamientos set cantidad=cantidad-1 where clave=any($1::uuid[])',[keys])
   await c.query("update desafios_ppay.desafios set datos=datos || jsonb_build_object('hadList',true) where clave=$1",[uid])
   return catalog(c)
 }
 async function execute(path,body){
- if(path==='/book-source')return {url:require('./importar').source(body.period)}
+ if(path==='/book-source')return {url:await require('./importar').source(body.period)}
 
  if(path==='/workbook')return require('./importar').processBook(body)
  if(path==='/verify'){access.verify(body.password);return {ok:true}}
@@ -106,12 +94,14 @@ async function execute(path,body){
   else if(path==='/remove-id')result=await removeId(c,body)
   else if(path==='/lookup'){
    check(typeof body.id==='string')
-   result=(await c.query('select distinct on (l.desafio) l.clave from desafios_ppay.lanzamientos l where l.desafio in (select x.desafio from desafios_ppay.participantes p join desafios_ppay.lanzamientos x on x.clave=p.lanzamiento where p.normalizado=$1) order by l.desafio,l.orden',[canonical(body.id)])).rows.map(x=>x.clave)
+   result=await blocks.lookup(c,body.id.trim())
   }else if(path==='/list'){
    check(uuid.test(body.key))
-   const ids=(await c.query('select min(client_id) client_id from desafios_ppay.participantes p join desafios_ppay.lanzamientos l on l.clave=p.lanzamiento where l.desafio=(select desafio from desafios_ppay.lanzamientos where clave=$1) group by normalizado collate "C" order by normalizado collate "C"',[body.key])).rows
+   const paged=Number.isSafeInteger(body.offset)&&body.offset>=0
+   check(!process.env.VERCEL||paged)
+   const ids=await blocks.list(c,body.key,paged?body.offset:0,paged?50000:2147483647)
    result=[]
-   for(let i=0;i<ids.length;i+=1000)result.push(ids.slice(i,i+1000).map(x=>x.client_id).join('\n'))
+   for(let i=0;i<ids.length;i+=1000)result.push(ids.slice(i,i+1000).join('\n'))
   }else check(false,404)
   await c.query('commit')
   return result

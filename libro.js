@@ -1,6 +1,7 @@
 ﻿const DEFAULT_URL='https://basedeconocimientos.custhelp.com/euf/assets/Telecom/Personal%20Pay%202/DesafiosDociembre2026.htm'
 const root=new URL('.',DEFAULT_URL)
-const codeOf=s=>s.trim().toUpperCase().replace(/\s+/g,'').replace(/^(\d)([A-Z]{3})$/,'0$1$2')
+// Excel puede mostrar el código Data 08NOV como fecha «8-nov».
+const codeOf=s=>s.toUpperCase().replace(/\s+/g,'').replace(/^(\d{1,2})-?([A-Z]{3})$/,(_,day,month)=>day.padStart(2,'0')+month)
 function ensure(ok,message){if(!ok)throw Object.assign(Error(message),{status:400,publicMessage:message})}
 function safeUrl(input){
  let u

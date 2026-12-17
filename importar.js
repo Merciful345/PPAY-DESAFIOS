@@ -3,21 +3,27 @@ const path=require('node:path')
 const {randomUUID,createHash}=require('node:crypto')
 const {safeUrl,DEFAULT_URL,codeOf,sheets,readIds,ensure,periodOf}=require('./libro')
 const {catalogFromBook}=require('./catalogo')
-const config=path.join(process.env.LOCALAPPDATA,'DesafiosPPay','libro-mensual.json')
+const config=path.join(process.env.LOCALAPPDATA||'.','DesafiosPPay','libro-ymnsvkpplljumactkjsb.json')
 const basePeriod='2026-12'
-function sources(){
+async function sources(){
+ if(process.env.VERCEL){
+  const links={[basePeriod]:DEFAULT_URL}
+  const {rows}=await require('./db').query("select distinct on (mes) coalesce(datos->>'period',left(datos->>'start',7)) mes,datos->>'sourceUrl' link from desafios_ppay.desafios where datos->>'sourceUrl' is not null order by mes,orden")
+  for(const {mes,link} of rows)links[mes]=link
+  return links
+ }
  const saved=fs.existsSync(config)?JSON.parse(fs.readFileSync(config,'utf8')):{}
  return {[basePeriod]:saved.url||DEFAULT_URL,...saved.months}
 }
-function source(period=basePeriod){
+async function source(period=basePeriod){
  ensure(/^20\d\d-(0[1-9]|1[0-2])$/.test(period),'Mes inválido.')
- const url=sources()[period]
+ const url=(await sources())[period]
  return url?safeUrl(url).href:''
 }
-function remember(url,period){
- if(url===source(period))return
+async function remember(url,period){
+ if(process.env.VERCEL||url===await source(period))return
  const file=config+'.'+randomUUID()
- fs.writeFileSync(file,JSON.stringify({months:{...sources(),[period]:url}}),{flag:'wx'})
+ fs.writeFileSync(file,JSON.stringify({months:{...await sources(),[period]:url}}),{flag:'wx'})
  fs.renameSync(file,config)
 }
 async function plan(url,snap,tabs,details,reader=readIds,period=basePeriod){
@@ -70,15 +76,15 @@ async function scan(url,apply,signature,automatic,period){
    await execute('/save',{delta:true,revision:snap.revision,records,uploads,removed:[],newOnly:true})
    result.snapshot=await execute('/catalog',{})
   }
-  if(!automatic)remember(link,period)
+  if(!automatic)await remember(link,period)
   return result
  }catch(e){
   if(e.status)throw e
   throw Object.assign(Error('import'),{status:502,publicMessage:'No se pudo completar la revisión. Comprobá la conexión y la URL.'})
  }finally{active=false}
 }
-function processBook({url,apply,signature,period=basePeriod}){
- const saved=source(period)
+async function processBook({url,apply,signature,period=basePeriod}){
+ const saved=await source(period)
  return scan(url||saved,apply===true,signature,false,period)
 }
 let running=false
@@ -87,9 +93,9 @@ function startMonitor(){
  running=true
  async function tick(){
   try{
-   for(const period of Object.keys(sources())){
+   for(const period of Object.keys(await sources())){
     try{
-     const result=await scan(source(period),true,null,true,period)
+     const result=await scan(await source(period),true,null,true,period)
      console.log('Revisión mensual:',period,result.changes,'desafíos creados.',result.rows.map(x=>x.code+' '+x.action).join(' | '))
     }catch(e){console.warn(period,e.publicMessage||'Revisión pendiente.')}
    }
@@ -98,5 +104,13 @@ function startMonitor(){
  }
  tick()
 }
-module.exports={processBook,plan,startMonitor,source}
+async function scheduled(){
+ const results=[]
+ for(const [period,url] of Object.entries(await sources())){
+  const result=await scan(url,true,null,true,period)
+  results.push({period,created:result.changes})
+ }
+ return results
+}
+module.exports={processBook,plan,startMonitor,source,scheduled}
 if(require.main===module)processBook({}).then(x=>console.log(x.rows)).catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>require('./db').end())

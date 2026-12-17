@@ -1,5 +1,5 @@
 {
-  "liveServer.settings.root": "/desafios/dist",
+  "liveServer.settings.root": "/public",
   "liveServer.settings.host": "localhost",
   "liveServer.settings.port": 3000,
   "liveServer.settings.useLocalIp": false,

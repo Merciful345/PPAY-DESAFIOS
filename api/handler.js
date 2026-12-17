@@ -1,0 +1,22 @@
+﻿const operations=new Set(['catalog','save','revision','lookup','list','book-source','workbook','remove-id','verify'])
+module.exports=async function handler(req,res){
+  res.setHeader('Cache-Control','private, no-store')
+  try{
+    if(req.method==='GET'){
+      if(!process.env.CRON_SECRET||req.headers.authorization!=='Bearer '+process.env.CRON_SECRET)return res.status(403).json({})
+      return res.json(await require('../importar').scheduled())
+    }
+    const origin=req.headers.origin
+    if(req.method!=='POST'||!origin||origin!=='https://'+req.headers.host||req.headers['x-desafios']!=='1')return res.status(403).json({})
+    const op=req.query.action
+    if(!operations.has(op))return res.status(404).json({})
+    if(!process.env.PPAY_COMPACT_KEY||!process.env.PPAY_ACCESS_HASH)return res.status(503).json({})
+    const body=req.body
+    if(!body||typeof body!=='object')return res.status(400).json({})
+    const result=await require('../api.js').execute('/'+op,body)
+    return res.status(200).json(result)
+  }catch(err){
+    console.error('PPAY',err.code||err.status||'internal',err.name)
+    return res.status(err.status||503).json({message:err.publicMessage})
+  }
+}

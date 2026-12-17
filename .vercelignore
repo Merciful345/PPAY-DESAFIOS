@@ -1,0 +1,10 @@
+node_modules
+desafios/
+*.tmp
+*.tar
+.vscode
+server.js
+cloud.js
+*.svg
+!public/*.svg
+.env*
