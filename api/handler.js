@@ -1,4 +1,4 @@
-﻿const operations=new Set(['catalog','save','revision','lookup','list','book-source','workbook','remove-id','verify'])
+﻿const operations=new Set(['catalog','save','revision','lookup','list','book-source','workbook','remove-id','verify','admin-login'])
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','private, no-store')
   try{
@@ -13,7 +13,7 @@ module.exports=async function handler(req,res){
     if(!process.env.PPAY_COMPACT_KEY||!process.env.PPAY_ACCESS_HASH)return res.status(503).json({})
     const body=req.body
     if(!body||typeof body!=='object')return res.status(400).json({})
-    const result=await require('../api.js').execute('/'+op,body)
+    const result=await require('../api.js').request('/'+op,body)
     return res.status(200).json(result)
   }catch(err){
     console.error('PPAY',err.code||err.status||'internal',err.name)

@@ -10,14 +10,14 @@ nav button,.primary{font-size:16px}
 .clientField svg{position:absolute;top:50%;left:17px;transform:translateY(-50%);color:#646981}
 #clientId{padding:14px 16px 14px 49px;font-size:16px;border-color:#e7e8f1}
 #matches:not(:empty){margin-top:20px;background:white;padding:22px 26px;border:1px solid #e7e8f1;border-radius:18px;overflow-wrap:anywhere}
-#matches article:last-child{border:0;padding-bottom:0}
+
 #grid .icon{flex:none}#grid tbody tr:hover{background:#fafaff}
 #grid td:nth-child(2){white-space:normal;min-width:125px;max-width:205px;overflow-wrap:anywhere}
 @media(max-width:670px){#lookup{width:100%;gap:12px 8px}#lookup label{font-size:20px}.hero{padding:18px}.titleRow h1{font-size:26px}.titleRow .primary{padding:11px 14px}.tools{width:100%}#clientId{padding-left:36px}.clientField svg{left:10px}#lookup button{padding:12px}.bar h2{font-size:20px}}
 @media(max-width:450px){#lookup{grid-template-columns:minmax(0,1fr)}}
 .code{display:inline;padding:0;border:0;background:transparent;color:#483dde;text-decoration:underline;font-size:14px}
 td:first-child .row>div{white-space:normal;min-width:180px;max-width:310px;overflow-wrap:anywhere}
-#matches details{margin-top:8px}summary{color:#483dde;cursor:pointer}
+summary{color:#483dde;cursor:pointer}
 
 .openDetail{border:0;padding:0;text-align:left;background:none;font-size:1rem;color:#1c2037;white-space:normal;overflow-wrap:anywhere;display:block}
 .openDetail:hover{color:#483dde;text-decoration:underline}
@@ -29,9 +29,44 @@ td:first-child .row>div{white-space:normal;min-width:180px;max-width:310px;overf
 dt{font-size:14px;color:#60647a}dd{margin:3px 0 0;font-weight:600}
 h3{font-size:18px;margin:16px 0 10px}
 body{min-height:100vh;display:flex;flex-direction:column}main{flex:1}footer{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;text-align:center;padding:20px 16px;border-top:1px solid #e6e7ef;color:#636780;font-size:14px;background:white}:focus-visible{outline:2px solid #5a4ff8;outline-offset:2px}::selection{background:#5a4ff8;color:white}.ppayLogo{display:grid;place-items:center;width:190px;height:48px;overflow:hidden;position:relative}.ppayLogo img{position:absolute;width:216px;height:216px;max-width:none;filter:brightness(0) invert(1)}.foot:empty{display:none}#err.saving{color:#5145dd}#err:not(:empty){position:sticky;bottom:0;padding:10px;background:white}#storage:empty{display:none}.accessBox{width:min(460px,94%)}.accessBox .danger{color:#b4233b}.accessBox p{margin:14px 0}.accessBox input{display:block}
-.titleActions{flex-wrap:wrap}.matchCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:16px;margin-top:18px}
-#matches .matchCards article{border:1px solid #dedff3;padding:20px;border-radius:14px;background:#fafaff;min-width:0}
-.matchCards .openDetail{color:#483dde;font-size:22px}.matchCards small{font-size:14px}.matchCards h3{margin:12px 0}.matchPrize{font-weight:650;color:#453ac8}
+.titleActions{flex-wrap:wrap}
+#matches:not(:empty):has(.matchCards){background:none;padding:0;border:0;margin-top:28px}
+.matchHeading,.matchTop,.rewardLabel,.rewardStats,.matchDates div,.matchDates dt,.matchCards summary{display:flex;align-items:center;gap:8px}
+.matchHeading,.matchDates div,.matchCards summary{justify-content:space-between}
+.matchHeading,.matchDates div,.rewardStats{flex-wrap:wrap}
+.matchHeading small,.matchTop small{font-size:13px;color:#626984;margin:0}
+.matchHeading code{font-size:12px;color:#404965}
+.matchCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:18px;margin-top:16px;align-items:start}
+#matches .matchCards article{border:1px solid #e1e3f0;padding:20px 22px 0;border-radius:18px;background:white;min-width:0;box-shadow:0 3px 12px #22215f06}
+.matchTop{gap:12px}
+.matchFlag{display:grid;place-items:center;width:42px;height:42px;flex:none;background:#eeedff;color:#5a4ff8;border-radius:13px}
+.matchFlag svg{width:22px;height:22px}
+.matchCards .openDetail{color:#292555;font-size:20px;line-height:1.25;font-weight:750;margin-bottom:2px}
+.matchCards .openDetail:hover{color:#5145e4}
+.matchTop .badge{margin-left:auto;font-size:12px;gap:6px;flex:none}
+.matchTop .badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.matchCards h3{margin:18px 0 14px;font-size:17px;line-height:1.4;letter-spacing:-.25px;white-space:pre-line}
+.matchPrize{background:linear-gradient(110deg,#eeedff,#f7f6ff);border-radius:12px;padding:14px 16px;color:#383084}
+.rewardLabel{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#574aca;gap:6px}
+.rewardLabel svg,.matchDates svg{height:16px;width:16px}
+.matchPrize strong{display:block;margin-top:6px;font-size:15px;line-height:1.4}
+.rewardStats{font-size:14px;color:#58577a;margin-top:9px;gap:8px 20px}
+.rewardStats:empty{display:none}
+.rewardStats b{color:#28254f;margin-left:3px}
+.matchDates{display:grid;gap:9px;margin:17px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.matchDates dt{color:#626883;font-weight:500;font-size:14px;text-transform:none;letter-spacing:normal}
+.matchDates dd{margin:0;font-size:14px;font-weight:600;color:#303653}
+.matchCards details{border-top:1px solid #ececf5}
+.matchCards summary{list-style:none;font-weight:600;font-size:14px;padding:15px 0}
+.matchCards summary::-webkit-details-marker{display:none}
+.matchCards summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:5px}
+.matchCards details[open] summary:after{transform:rotate(225deg)}
+.matchCards .fullText{font-size:14px;line-height:1.6;padding-bottom:18px}
+@media(max-width:480px){
+ #matches .matchCards article{padding:16px 14px 0}
+ .matchTop{gap:8px}.matchFlag{width:34px;height:34px}.matchTop .badge{padding:5px 8px}
+ .matchDates dd,.matchDates dt{font-size:13px}
+}
 #bookPreview{margin-top:18px}.bookTable{overflow:auto;margin-bottom:16px}.bookTable :is(td,th){padding:10px 12px;font-size:14px}
 [hidden]{display:none!important}#months{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:0 24px 26px}
 .monthTile{display:block;text-align:left;padding:19px;border-radius:15px;background:#fbfbfe;border:1px solid #e3e4ef}
@@ -46,8 +81,17 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1}footer{disp
 @media(max-width:960px){#months{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){nav button{font-size:14px;gap:5px}nav{gap:8px}nav button svg{display:none}#months{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 16px}.monthTile{padding:14px}.monthTile b{font-size:16px}.monthTile .count{font-size:12px;padding:2px 5px}.monthDetails{font-size:14px}}
 @media(max-width:670px){nav button{width:auto;flex:1;padding-inline:2px}nav .row{flex-basis:100%}.titleActions button{font-size:14px;padding:10px}.titleActions{gap:6px}}
+nav #help{margin-left:auto;flex:none;border:1px solid #ffffff70;border-radius:24px;height:40px;padding:0 15px;gap:8px;align-self:center}
+#help span{display:grid;place-items:center;border:1.6px solid;border-radius:50%;width:18px;height:18px;font-size:13px;line-height:1}
+.helpSteps{padding:0;list-style:none;counter-reset:step;display:grid;gap:18px;margin:24px 0}
+.helpSteps li{display:grid;grid-template-columns:32px 1fr;gap:12px;line-height:1.5}
+.helpSteps li:before{counter-increment:step;content:counter(step);background:#eeedff;color:#5347e0;font-weight:700;display:grid;place-items:center;height:32px;border-radius:10px}
+.helpSteps b{display:block;margin-bottom:3px}
+#goSearch{width:100%;justify-content:center}
+@media(max-width:940px){nav{flex-wrap:wrap;height:auto;gap:8px;min-height:74px}nav button{height:48px}nav #help{padding:0 9px}}
+@media(max-width:670px){nav .row{flex-basis:auto;width:auto}nav #help{order:1}nav #adminExit{flex-basis:100%}}
 </style>
-<body><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button></nav></header>
+<body><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button><button id="help" type="button" aria-haspopup="dialog"><span aria-hidden="true">?</span>Ayuda</button></nav></header>
 <main id="appMain" inert>
 <div class="row between titleRow"><div class="row"><h1 id="title"></h1><div id="monthNav" class="row" hidden><button id="prevMonth" aria-label="Mes anterior">‹</button><button id="nextMonth" aria-label="Mes siguiente">›</button></div></div><div class="row titleActions" id="titleActions" hidden><button id="importBook" class="link">Importar por URL</button><button class="primary" id="add"></button></div></div>
 <div class="hero">

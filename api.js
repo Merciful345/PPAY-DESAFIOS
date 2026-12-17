@@ -107,6 +107,16 @@ async function execute(path,body){
   return result
  }catch(e){await c.query('rollback').catch(()=>{});throw e}finally{c.release()}
 }
+// Las revisiones programadas usan execute internamente. Las peticiones HTTP pasan por request.
+async function request(path,body){
+ check(body&&typeof body==='object'&&!Array.isArray(body))
+ if(path==='/admin-login')return access.login(body.password)
+ const admin=access.authorized(body.adminToken)
+ if(!admin)check(['/catalog','/revision','/lookup'].includes(path),403)
+ const result=await execute(path,body)
+ if(!admin&&path==='/catalog')for(const d of result.records)delete d.sourceUrl
+ return result
+}
 function start(){
  const api=http.createServer(async(req,res)=>{
   if(req.headers.host!=='127.0.0.1:3011'||req.headers.origin!==origin)return res.writeHead(403).end()
@@ -120,7 +130,7 @@ function start(){
    check(req.method==='POST'&&req.headers['x-desafios']==='1',403)
    let size=0,parts=[]
    for await(const part of req){size+=part.length;check(size<=96*1024*1024,413);parts.push(part)}
-   const result=await execute(req.url,JSON.parse(Buffer.concat(parts).toString()))
+   const result=await request(req.url,JSON.parse(Buffer.concat(parts).toString()))
    res.end(JSON.stringify(result))
   }catch(e){console.error('Operación cancelada',e.code||e.status||500);res.writeHead(e.status||500).end(JSON.stringify({message:e.publicMessage}))}
  })
@@ -131,5 +141,5 @@ function start(){
  })
  return api
 }
-module.exports={start,persist,catalog,removeId,execute}
+module.exports={start,persist,catalog,removeId,execute,request}
 if(require.main===module)start()

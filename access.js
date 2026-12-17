@@ -19,4 +19,19 @@ if(require.main===module){
  verify(value);console.log('OK');process.exit(0)
  }})
 }
-module.exports={verify}
+function sign(payload){
+ const secret=process.env.PPAY_ACCESS_HASH||fs.readFileSync(file,'utf8')
+ return crypto.createHmac('sha256',secret).update('admin:'+payload).digest('hex')
+}
+function login(password){
+ verify(password)
+ const expires=Date.now()+30*60*1000
+ const payload=expires+'.'+crypto.randomBytes(16).toString('hex')
+ return {token:payload+'.'+sign(payload)}
+}
+function authorized(token){
+ if(typeof token!=='string'||!/^[0-9]{13}[.][a-f0-9]{32}[.][a-f0-9]{64}$/.test(token))return false
+ const [exp,nonce,mac]=token.split('.')
+ return Number(exp)>Date.now()&&crypto.timingSafeEqual(Buffer.from(mac,'hex'),Buffer.from(sign(exp+'.'+nonce),'hex'))
+}
+module.exports={verify,login,authorized}

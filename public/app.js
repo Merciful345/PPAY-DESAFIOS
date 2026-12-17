@@ -3,6 +3,34 @@ const paths={flag:'M5 21V4Q9 1 13 4T21 4V15Q17 18 13 15T5 15',grid:'M3 3h7v7H3zM
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'
 $('catalog').innerHTML=icon('grid')+'Catálogo';$('launch').innerHTML=icon('cal')+'Lanzamientos';$('searchbox').insertAdjacentHTML('afterbegin',icon('search'))
 let db,data,mode=false
+let adminToken=''
+const adminRoute=()=>location.hash==='#/admin'
+window.addEventListener('hashchange',()=>location.reload())
+function leaveAdmin(){
+ adminToken=''
+ location.replace(location.pathname+location.search)
+}
+async function boot(){
+ if(adminRoute()){
+  const session=await authorize('Administración','Ingresá la contraseña para gestionar desafíos y listas.',password=>api('admin-login',{password}),'Ingresar')
+  if(!session)return leaveAdmin()
+  adminToken=session.token
+  const exit=document.createElement('button')
+  exit.id='adminExit'
+  exit.textContent='Salir de administración'
+  exit.onclick=leaveAdmin
+  $('launch').after(exit)
+  let timer
+  const reset=()=>{clearTimeout(timer);timer=setTimeout(leaveAdmin,600000)}
+  for(const type of ['pointerdown','keydown','input','scroll'])window.addEventListener(type,reset,{passive:true})
+  reset()
+  setTimeout(leaveAdmin,1799000)
+  window.addEventListener('pageshow',e=>{if(e.persisted)leaveAdmin()})
+ }else{
+  $('titleActions').remove()
+ }
+ connectCloud()
+}
 const date=(offset=0)=>{let d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'})}
 const fmt=s=>s.split('-').reverse().join('/')
 const sample=()=>['Compras en supermercados','Pago de servicios','Recarga de celular','Compras con tarjeta'].map((name,i)=>({id:'DES-00'+(i+1),name,code:['SUPER','SERVICIOS','RECARGA','TARJETA'][i],prize:'Reintegro',pct:[25,20,30,15][i],cap:[5000,3000,2000,4000][i],start:date([-10,-5,4,-40][i]),end:date([20,25,34,-10][i]),from:date([21,26,35,-9][i]),until:date([30,35,45,-2][i]),legal:'Ejemplo de promoción con un reintegro por persona.',type:['bag','bolt','phone','card'][i],demo:true,runs:[]}))
@@ -111,8 +139,8 @@ function renderMonths(){
    const items=data.filter(d=>periodOf(d)===p)
    const active=items.filter(d=>status(d)==='Activo').length
    return `<button class="monthTile ${p===thisMonth?'currentMonth':''}" onclick="selectMonth('${p}')">
-     <span class="row between"><b>${name}</b>${p===thisMonth?'<span class="count">Actual</span>':icon(items.length?'cal':'plus')}</span>
-     <span class="monthDetails">${items.length?items.length+(items.length===1?' desafío':' desafíos')+(active?' · '+active+(active===1?' activo':' activos'):''):'Crear desafíos'}</span>
+     <span class="row between"><b>${name}</b>${p===thisMonth?'<span class="count">Actual</span>':icon(items.length||!adminToken?'cal':'plus')}</span>
+     <span class="monthDetails">${items.length?items.length+(items.length===1?' desafío':' desafíos')+(active?' · '+active+(active===1?' activo':' activos'):'') :adminToken?'Crear desafíos':'Sin desafíos'}</span>
    </button>`
  }).join('')
 }
@@ -136,12 +164,12 @@ function view(m){
  $('catalog').classList.toggle('on',!home&&!m)
  $('launch').classList.toggle('on',!home&&m)
  $('title').textContent=home?'Gestión de desafíos':monthName(period)
- $('titleActions').hidden=home
+ if(adminToken)$('titleActions').hidden=home
  $('monthNav').hidden=home
  $('calendar').hidden=!home
  $('records').hidden=home
  $('heading').textContent=m?'Lanzamientos':'Catálogo de desafíos'
- $('add').innerHTML=icon('plus')+(m?'Gestionar IDs':'Nuevo desafío')
+ if(adminToken)$('add').innerHTML=icon('plus')+(m?'Gestionar IDs':'Nuevo desafío')
  $('query').value=$('filter').value=''
  $('prevMonth').disabled=period==='2000-01'
  $('nextMonth').disabled=period==='2099-12'
@@ -156,12 +184,12 @@ if(home){renderMonths();return}
 let rows=data.flatMap((d,i)=>(mode?d.runs:[null]).map((r,j)=>({d,i,r,j,state:status(d,r)}))).filter(({d,state})=>periodOf(d)===period&&(!$('filter').value||state===$('filter').value)&&[d.name,d.id,d.code].join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()))
 if(mode)rows.sort((a,b)=>(b.r.day||'').localeCompare(a.r.day||''))
 $('count').textContent=rows.length
-$('grid').innerHTML='<thead><tr>'+(mode?['Desafío','Lanzamiento','IDs habilitados','Estado','Acciones']:['Código (Data)','Premio','Vigencia','Estado','Lanzamientos','Acciones']).map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(({d,i,r,j,state})=>{
+$('grid').innerHTML='<thead><tr>'+(mode?['Desafío','Lanzamiento','IDs habilitados','Estado','Acciones']:['Código (Data)','Premio','Vigencia','Estado','Lanzamientos','Acciones']).filter(x=>adminToken||x!=='Acciones').map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(({d,i,r,j,state})=>{
 let k=d.type||'flag',color=({bolt:'#dc7812',phone:'#087e70',card:'#3777da'})[k]||'#5a4ff8'
-return `<tr><td><div class="row"><span class="icon" style="color:${color};background:${color}15">${icon(k)}</span><div><button class="openDetail" title="Ver detalle del desafío" onclick="detail(${i})">${esc(d.code)}</button><small>CRM: ${esc(d.id||"N/A")}${d.demo?' · Ejemplo':''}</small></div></div></td>${r?'<td>'+listLabel(d,r)+'</td><td>'+r.count.toLocaleString('es-AR')+'</td>':'<td><b>'+esc(d.prize)+'</b><small>'+(percent(d)==='N/A'?'':percent(d)+' · ')+'Tope '+amount(d)+'</small></td><td>'+fmt(d.start)+' – '+fmt(d.end)+'</td>'}<td><span class="badge ${state}">${state}</span></td>${r?'':'<td><button class="plain link" onclick="list('+i+')">'+icon('cal')+d.runs.length+'</button></td>'}<td><div class="row"><button class="plain" title="Editar" onclick="${r?'run('+i+','+j+')':'edit('+i+')'}">${icon('edit')}</button>${r?'<button class="plain link" onclick="download('+i+','+j+')">Descargar IDs</button><button class="plain danger" title="Eliminar ID" onclick="removeFromList('+i+')">'+trashIcon()+'</button>':'<button class="plain link" title="Gestionar IDs" onclick="run('+i+')">'+icon(d.runs.length?'cal':'plus')+'</button><button class="plain danger" title="Eliminar desafío" aria-label="Eliminar desafío" onclick="confirmDelete('+i+')">'+trashIcon()+'</button>'}</div></td></tr>`
+return `<tr><td><div class="row"><span class="icon" style="color:${color};background:${color}15">${icon(k)}</span><div><button class="openDetail" title="Ver detalle del desafío" onclick="detail(${i})">${esc(d.code)}</button><small>CRM: ${esc(d.id||"N/A")}${d.demo?' · Ejemplo':''}</small></div></div></td>${r?'<td>'+listLabel(d,r)+'</td><td>'+r.count.toLocaleString('es-AR')+'</td>':'<td><b>'+esc(d.prize)+'</b><small>'+(percent(d)==='N/A'?'':percent(d)+' · ')+'Tope '+amount(d)+'</small></td><td>'+fmt(d.start)+' – '+fmt(d.end)+'</td>'}<td><span class="badge ${state}">${state}</span></td>${r?'':'<td><button class="plain link" onclick="'+(adminToken?'list':'detail')+'('+i+')">'+icon('cal')+d.runs.length+'</button></td>'}${adminToken?`<td><div class="row"><button class="plain" title="Editar" onclick="${r?'run('+i+','+j+')':'edit('+i+')'}">${icon('edit')}</button>${r?'<button class="plain link" onclick="download('+i+','+j+')">Descargar IDs</button><button class="plain danger" title="Eliminar ID" onclick="removeFromList('+i+')">'+trashIcon()+'</button>':'<button class="plain link" title="Gestionar IDs" onclick="run('+i+')">'+icon(d.runs.length?'cal':'plus')+'</button><button class="plain danger" title="Eliminar desafío" aria-label="Eliminar desafío" onclick="confirmDelete('+i+')">'+trashIcon()+'</button>'}</div></td>`:''}</tr>`
 }).join('')+'</tbody>'
-if(!rows.length)$('grid').innerHTML='<tr><td class="empty">'+($('query').value||$('filter').value?'No hay resultados para estos filtros.':mode?'Todavía no hay lanzamientos.':'Creá tu primer desafío para empezar.')+'</td></tr>'
-$('foot').innerHTML=(!mode&&data.some(d=>d.demo)?'<button class="plain link" onclick="clean()">Quitar ejemplos</button>':'')
+if(!rows.length)$('grid').innerHTML='<tr><td class="empty">'+($('query').value||$('filter').value?'No hay resultados para estos filtros.':mode?'Todavía no hay lanzamientos.':adminToken?'Creá tu primer desafío para empezar.':'No hay desafíos para este mes.')+'</td></tr>'
+$('foot').innerHTML=(adminToken&&!mode&&data.some(d=>d.demo)?'<button class="plain link" onclick="clean()">Quitar ejemplos</button>':'')
 }
 function detail(i){
   const d=data[i], state=status(d)
@@ -176,18 +204,18 @@ function detail(i){
   ]
   show('Detalle del desafío',`
     <div class="row between detailTop"><span class="badge ${state}">${state}</span>
-      <button class="plain link" onclick="edit(${i})">${icon('edit')} Editar desafío</button></div>
+      ${adminToken?`<button class="plain link" onclick="edit(${i})">${icon('edit')} Editar desafío</button>`:''}</div>
     <h3 class="fullText">${esc(d.name)}</h3>
     <dl class="info">${fields.map(([key,value])=>`<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>
     <div class="row between"><h3>Lanzamientos (${d.runs.length})</h3>
-      ${d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="plain link" onclick="run('+i+')">Cargar IDs</button>'}</div>
+      ${!adminToken?'':d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="plain link" onclick="run('+i+')">Cargar IDs</button>'}</div>
     ${d.runs.map((r,j)=>`<article class="row between">
       <div><b>${listLabel(d,r)}</b> · ${r.count.toLocaleString('es-AR')} IDs</div>
-      <div class="row"><button class="plain link" onclick="run(${i},${j})">Ver y editar IDs</button>
-      <button class="plain link" onclick="download(${i},${j})">Descargar</button></div>
+      ${adminToken?`<div class="row"><button class="plain link" onclick="run(${i},${j})">Ver y editar IDs</button>
+      <button class="plain link" onclick="download(${i},${j})">Descargar</button></div>`:''}
     </article>`).join('')||'<p>Sin lanzamientos registrados.</p>'}
     <h3>Legales y contexto</h3><div class="fullText">${esc(d.legal)}</div>
-    <div class="row between detailBottom"><button class="plain danger" onclick="confirmDelete(${i})">${trashIcon()} Eliminar desafío</button>
+    <div class="row between detailBottom">${adminToken?`<button class="plain danger" onclick="confirmDelete(${i})">${trashIcon()} Eliminar desafío</button>`:''}
     <button onclick="$('modal').close()">Cerrar</button></div>`)
 }
 function trashIcon(){
@@ -469,27 +497,49 @@ async function lookupClient() {
     return
   }
   matches.sort((a,b)=>periodOf(b.d).localeCompare(periodOf(a.d))||a.d.code.localeCompare(b.d.code,'es',{numeric:true}))
-  results.innerHTML='<div class="row between"><h2>'+matches.length+(matches.length===1?' desafío encontrado':' desafíos encontrados')+'</h2><small>Cliente '+esc(id)+'</small></div><div class="matchCards">'+
+  results.innerHTML='<div class="matchHeading"><h2>'+matches.length+(matches.length===1?' desafío encontrado':' desafíos encontrados')+'</h2><small>Cliente <code>'+esc(id)+'</code></small></div><div class="matchCards">'+
    matches.map(({d,r})=>{
     const state=status(d,r),index=data.indexOf(d)
     return `<article>
-     <div class="row between"><button class="openDetail" onclick="detail(${index})">${esc(d.code)}</button><span class="badge ${state}">${state}</span></div>
-     <small>${monthName(periodOf(d))} · CRM · ${esc(d.id||'N/A')}</small>
+     <div class="matchTop">
+      <span class="matchFlag" aria-hidden="true">${icon('flag')}</span>
+      <div><button class="openDetail" onclick="detail(${index})">${esc(d.code)}</button>
+       <small>${monthName(periodOf(d))}${d.id?' · CRM '+esc(d.id):''}</small></div>
+      <span class="badge ${state}">${state}</span>
+     </div>
      <h3>${esc(d.name)}</h3>
-     <div class="matchPrize">${esc(d.prize)}</div>
-     <div>Tope ${amount(d)} · Promo ${percent(d)}</div>
-     <small>Desafío · ${fmt(d.start)} al ${fmt(d.end)}</small>
-     <small>Premio · ${d.from&&d.until?fmt(d.from)+' al '+fmt(d.until):'N/A'}</small>
+     <div class="matchPrize">
+      <div class="rewardLabel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 21V8C1 8 7-3 12 8c5-11 11 0 0 0"/></svg>Premio</div>
+      <strong>${esc(d.prize)}</strong>
+      <div class="rewardStats">${amount(d)==='N/A'?'':'<span>Tope <b>'+amount(d)+'</b></span>'}${percent(d)==='N/A'?'':'<span>Promo <b>'+percent(d)+'</b></span>'}</div>
+     </div>
+     <dl class="matchDates">
+      <div><dt>${icon('cal')}Desafío</dt><dd>${fmt(d.start)} al ${fmt(d.end)}</dd></div>
+      <div><dt>${icon('cal')}Premio</dt><dd>${d.from&&d.until?fmt(d.from)+' al '+fmt(d.until):'N/A'}</dd></div>
+     </dl>
      <details><summary>Legales y contexto</summary><div class="fullText">${esc(d.legal)}</div></details>
     </article>`
    }).join('')+'</div>'
 }
-$('lookup').onsubmit = event => { event.preventDefault(); lookupClient() }
-$('clientId').oninput = () => { sequence++; $('matches').textContent = '' }
+$('help').onclick=()=>{
+ show('¿Cómo consultar un cliente?',`<ol class="helpSteps">
+ <li><div><b>Pegá el ID completo del cliente</b>Usá el campo «Consultar por ID de cliente». La búsqueda empieza automáticamente al completar el ID. También podés presionar Buscar o Enter.</div></li>
+ <li><div><b>Revisá los desafíos</b>Vas a ver todos los desafíos en los que figura el cliente, sin elegir un mes. Cada tarjeta muestra el estado, el premio y las fechas.</div></li>
+ <li><div><b>Consultá las condiciones</b>Tocá el código para ver la ficha o desplegá «Legales y contexto». Si no hay coincidencias, verificá que el ID esté completo.</div></li>
+ </ol><button class="primary" id="goSearch">Ir al buscador</button>`)
+ $('goSearch').onclick=()=>{finishDialog();$('clientId').focus();$('clientId').select()}
+}
+let lookupTimer
+$('lookup').onsubmit = event => { event.preventDefault(); clearTimeout(lookupTimer);lookupClient() }
+$('clientId').oninput = () => {
+ sequence++; clearTimeout(lookupTimer); $('matches').textContent = ''
+ if(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test($('clientId').value.trim()))lookupTimer=setTimeout(lookupClient,300)
+}
 
 ﻿let remote=false, revision=0, pendingCloud=false
 async function api(path,body={}){
- const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(path):'http://127.0.0.1:3011/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:180000),body:JSON.stringify(body)})
+ const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(path):'http://127.0.0.1:3011/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:180000),body:JSON.stringify({...body,adminToken})})
+ if(res.status===403)throw Error('Acceso restringido. Volvé a ingresar a administración.')
  if(path==='workbook'&&!res.ok&&res.status!==401){const error=await res.json();throw Error(error.message||'No se pudo completar la importación. Volvé a revisar la URL.')}
  if(res.status===413)throw Error('El archivo supera el límite de carga del servidor. Usá Importar por URL o cargalo en la versión local.')
  if(res.status===401)throw Error('Contraseña incorrecta.')
@@ -509,7 +559,7 @@ function setRemote(snapshot){
 }
 let retryTimer
 function storageBar(){
- const offer=revision===0&&!data.length&&localRecords.length
+ const offer=adminToken&&revision===0&&!data.length&&localRecords.length
  $('storage').innerHTML=offer?'<button class="plain link" onclick="reviewImport()">Importar copia local ('+localRecords.length+')</button>':''
 }
 async function connectCloud(){
@@ -608,7 +658,6 @@ async function syncChanges(){
 setInterval(syncChanges,30000)
 window.addEventListener('focus',syncChanges)
 $('modal').addEventListener('close',syncChanges)
-connectCloud()
 
 async function openBook(){
  show('Importar · '+monthName(period),`<p>${location.protocol==='https:'?'Cada día':'Al iniciar el servicio y cada hora'} se revisan los enlaces mensuales para crear los desafíos nuevos con sus IDs. Los códigos existentes se omiten, aunque cambien sus listas.</p>
@@ -657,3 +706,4 @@ async function openBook(){
  }
 }
 $('importBook').onclick=openBook
+boot()
