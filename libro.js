@@ -9,20 +9,20 @@ function safeUrl(input){
  ensure(u&&u.origin===root.origin&&!u.username&&!u.password&&u.pathname.startsWith(root.pathname)&&/^[a-z0-9_%.-]+\.html?$/i.test(u.pathname.slice(root.pathname.length))&&!/%(?:2f|5c|25)/i.test(u.pathname),'Usá la URL del libro HTML de Personal Pay.')
  u.search='';u.hash='';return u
 }
-async function* content(url,limit){
+async function* content(url,limit,label='Hoja'){
  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(120000)})
  ensure(response.ok,'No se pudo abrir una hoja del libro.')
  let bytes=0
  for await(const chunk of response.body){
   bytes+=chunk.length
-  ensure(bytes<=limit,'La hoja supera el tamaño admitido.')
+  ensure(bytes<=limit,label+' supera los '+limit/1000000+' MB admitidos.')
   yield Buffer.from(chunk).toString('latin1')
  }
 }
 async function sheets(input){
  const url=safeUrl(input)
  let text=''
- for await(const part of content(url,2000000))text+=part
+ for await(const part of content(url,2000000,'Libro mensual'))text+=part
  const result=new Map()
  for(const [,block] of text.matchAll(/<x:ExcelWorksheet>([\s\S]*?)<\/x:ExcelWorksheet>/gi)){
   const code=codeOf(block.match(/<x:Name>([^<]+)<\/x:Name>/i)?.[1]||'')
@@ -40,7 +40,7 @@ async function sheets(input){
 async function readIds(url,code){
  let buffer='',header=false,finished=false,duplicates=0,invalid=0
  const ids=new Set()
- for await(const part of content(url,180000000)){
+ for await(const part of content(url,180000000,code)){
   buffer+=part
   let start=0,end
   while((end=buffer.indexOf('</tr>',start))!==-1){

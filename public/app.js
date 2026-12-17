@@ -481,14 +481,9 @@ async function lookupClient() {
      <small>Desafío · ${fmt(d.start)} al ${fmt(d.end)}</small>
      <small>Premio · ${d.from&&d.until?fmt(d.from)+' al '+fmt(d.until):'N/A'}</small>
      <details><summary>Legales y contexto</summary><div class="fullText">${esc(d.legal)}</div></details>
-     <button type="button" class="plain danger removeMatch" data-index="${index}">Eliminar ID de ${esc(d.code)}</button>
     </article>`
    }).join('')+'</div>'
 }
-$('matches').addEventListener('click',e=>{
- const b=e.target.closest('.removeMatch')
- if(b)removeClient(Number(b.dataset.index),$('clientId').value.trim())
-})
 $('lookup').onsubmit = event => { event.preventDefault(); lookupClient() }
 $('clientId').oninput = () => { sequence++; $('matches').textContent = '' }
 
