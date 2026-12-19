@@ -20,6 +20,7 @@ function displayCount(total){
 }
 async function boot(){
  if(adminRoute()){
+  $('loginLink').remove()
   const session=await authorize('Administración','Ingresá la contraseña para gestionar desafíos y listas.',password=>api('admin-login',{password}),'Ingresar')
   if(!session)return leaveAdmin()
   adminToken=session.token
