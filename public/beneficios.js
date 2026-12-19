@@ -40,7 +40,7 @@
  </section>
  <section class="estimate" id="result" aria-live="polite"></section>
  </div>`
- root.innerHTML=`<div class="row between"><h1>Beneficios</h1><span class="count">Vista de prueba</span></div>
+ root.innerHTML=`<div class="row between"><h1>Beneficios</h1></div>
  <div class="guideTabs">${Object.entries(routes).map(([route,label])=>`<a href="#/${route}" ${route===page?'aria-current="page"':''}>${label}</a>`).join('')}</div>
  ${page==='beneficios'?overview:refund}`
  if(page==='beneficios')return
