@@ -110,10 +110,20 @@ async function execute(path,body){
 // Las revisiones programadas usan execute internamente. Las peticiones HTTP pasan por request.
 async function request(path,body){
  check(body&&typeof body==='object'&&!Array.isArray(body))
+ if(path==='/query-count'){
+  return (await pool.query("select case when is_called then last_value else 0 end as total from desafios_ppay.consultas")).rows[0]
+ }
  if(path==='/admin-login')return access.login(body.password)
  const admin=access.authorized(body.adminToken)
  if(!admin)check(['/catalog','/revision','/lookup'].includes(path),403)
+ if(path==='/lookup')check(typeof body.id==='string'&&body.id.trim().length>0&&body.id.length<=512)
  const result=await execute(path,body)
+ if(path==='/lookup'&&body.refresh!==true){
+  let total
+  try{total=(await pool.query("select nextval('desafios_ppay.consultas') as total")).rows[0].total}
+  catch(e){console.warn('Contador no disponible',e.code)}
+  if(body.withTotal)return {keys:result,total}
+ }
  if(!admin&&path==='/catalog')for(const d of result.records)delete d.sourceUrl
  return result
 }

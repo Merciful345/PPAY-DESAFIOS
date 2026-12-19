@@ -10,6 +10,14 @@ function leaveAdmin(){
  adminToken=''
  location.replace(location.pathname+location.search)
 }
+let queryTotal=-1
+function displayCount(total){
+ const n=Number(total)
+ if(!Number.isSafeInteger(n)||n<0||n<queryTotal)return
+ queryTotal=n
+ $('queryCount').textContent=n.toLocaleString('es-AR')+(n===1?' consulta':' consultas')
+ $('queries').hidden=false
+}
 async function boot(){
  if(adminRoute()){
   const session=await authorize('Administración','Ingresá la contraseña para gestionar desafíos y listas.',password=>api('admin-login',{password}),'Ingresar')
@@ -475,13 +483,15 @@ form.onsubmit=e=>{e.preventDefault();form.finish()}
 async function download(i,j){let d=data[i],r=d.runs[j],chunks=await readList(r),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([chunks.join('\n').replaceAll('\n','\r\n')],{type:'text/plain'}));a.download='ids-'+(d.id||d.code)+'-'+(r.day||'lista-'+(j+1))+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('catalog').onclick=()=>selectMonth(period);$('launch').onclick=()=>selectMonth(period,true);$('query').oninput=$('filter').onchange=render;$('add').onclick=()=>mode?run():edit();$('closeBtn').onclick=()=>$('modal').close()
 
-async function clientMatches(records,id){
+async function clientMatches(records,id,refresh){
   if(!id)return []
-  const found=new Set(await api('lookup',{id}))
+  const response=await api('lookup',{id,refresh,withTotal:true})
+  if(response.total!==undefined)displayCount(response.total)
+  const found=new Set(Array.isArray(response)?response:response.keys)
   return records.flatMap(d=>d.runs.filter(r=>found.has(r.key)).map(r=>({d,r})))
 }
 let sequence=0
-async function lookupClient() {
+async function lookupClient(refresh=false) {
   const token=++sequence
   const id = $('clientId').value.trim()
   const results = $('matches')
@@ -489,14 +499,14 @@ async function lookupClient() {
     results.textContent = 'Ingresá el ID completo.'
     return
   }
-  let matches;results.textContent='Buscando…';try{matches=await clientMatches(data,id)}catch{if(token===sequence)results.textContent='No se pudo consultar la lista.';return}if(token!==sequence)return
+  let matches;results.textContent='Buscando…';try{matches=await clientMatches(data,id,refresh)}catch{if(token===sequence)results.textContent='No se pudo consultar la lista.';return}if(token!==sequence)return
   if (!matches.length) {
     results.textContent = data.some(d => d.runs.length)
       ? 'El ID '+id+' no figura en las listas de participantes cargadas.'
       : 'Todavía no hay listas cargadas. Agregá un lanzamiento con los IDs habilitados.'
     return
   }
-  matches.sort((a,b)=>periodOf(b.d).localeCompare(periodOf(a.d))||a.d.code.localeCompare(b.d.code,'es',{numeric:true}))
+  matches.sort((a,b)=>periodOf(a.d).localeCompare(periodOf(b.d))||a.d.code.localeCompare(b.d.code,'es',{numeric:true}))
   results.innerHTML='<div class="matchHeading"><h2>'+matches.length+(matches.length===1?' desafío encontrado':' desafíos encontrados')+'</h2><small>Cliente <code>'+esc(id)+'</code></small></div><div class="matchCards">'+
    matches.map(({d,r})=>{
     const state=status(d,r),index=data.indexOf(d)
@@ -555,7 +565,7 @@ function setRemote(snapshot){
  remote=true;revision=snapshot.revision;data=snapshot.records
  $('appMain').inert=false
  $('modal').close();view(mode)
- if($('matches').textContent)lookupClient()
+ if($('matches').textContent)lookupClient(true)
 }
 let retryTimer
 function storageBar(){
@@ -575,6 +585,7 @@ async function connectCloud(){
  }
  try{
   setRemote(await api('catalog'))
+  api('query-count').then(r=>displayCount(r.total)).catch(()=>{})
  }catch(e){
   $('storage').textContent='No se pudieron cargar los datos. Reintentando…'
   if(!remote)$('months').textContent='No se pudo cargar el catálogo. Reintentando…'
@@ -620,7 +631,7 @@ async function saveCloud(next,update,keepOpen=false){
   const response=await api('save',{...payload,password:result||undefined})
   revision=response.revision;data=next
   render();storageBar()
-  if($('matches').textContent)lookupClient()
+  if($('matches').textContent)lookupClient(true)
   msg.textContent=''
   if(!keepOpen)$('modal').close()
   return true
@@ -652,7 +663,7 @@ async function syncChanges(){
     if(pendingCloud||$('modal').open||revision!==initial)return
     revision=snap.revision;data=snap.records
     render();storageBar()
-    if($('matches').textContent)lookupClient()
+    if($('matches').textContent)lookupClient(true)
   }catch{}finally{checking=false}
 }
 setInterval(syncChanges,30000)

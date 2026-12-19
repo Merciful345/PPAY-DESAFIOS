@@ -1,4 +1,4 @@
-﻿const operations=new Set(['catalog','save','revision','lookup','list','book-source','workbook','remove-id','verify','admin-login'])
+﻿const operations=new Set(['catalog','save','revision','lookup','list','book-source','workbook','remove-id','verify','admin-login','query-count'])
 module.exports=async function handler(req,res){
   res.setHeader('Cache-Control','private, no-store')
   try{
