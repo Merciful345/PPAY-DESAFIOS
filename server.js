@@ -10,12 +10,17 @@ function openPage() {
 }
 const server = http.createServer((req, res) => {
   const route = req.url.split('?')[0];
-  const file = route === '/' || route === '/index.html' ? 'index.html' : route === '/app.js' ? 'app.js' : route === '/ppay.svg' ? 'ppay.svg' : route === '/TPlogo2025.svg' ? 'TPlogo2025.svg' : null;
+  const admin = route.replace(/\/$/, '').replace(/%2b/ig,'+');
+  if (admin === '/admin' || admin === '/admin/+') {
+    res.writeHead(302, {Location: '/#' + admin, 'Cache-Control':'no-store'});
+    return res.end();
+  }
+  const file = route === '/' || route === '/index.html' ? 'index.html' : route === '/panel.css' ? 'panel.css' : route === '/panel.js' ? 'panel.js' : route === '/informe.js' ? 'informe.js' : route === '/beneficios.js' ? 'beneficios.js' : route === '/app.js' ? 'app.js' : route === '/favicon.svg' ? 'favicon.svg' : route === '/ppay.svg' ? 'ppay.svg' : route === '/TPlogo2025.svg' ? 'TPlogo2025.svg' : null;
   if (!file) return res.writeHead(404).end();
   fs.readFile(path.join(__dirname, 'public', file), (err, bytes) => {
     if (err) return res.writeHead(500).end();
     res.writeHead(200, {
-      'Content-Type': (file === 'app.js' ? 'text/javascript' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html') + '; charset=utf-8',
+      'Content-Type': (file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html') + '; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Desafios-Local': 'ppay'
     });

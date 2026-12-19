@@ -1,0 +1,122 @@
+const crypto=require('node:crypto')
+const access=require('./access')
+const db=require('./db')
+const rights=['edit','ids','import','delete','stats']
+const hash=value=>crypto.createHash('sha256').update(value).digest('hex')
+function requireValue(ok,status=400){
+ if(!ok)throw Object.assign(Error('Solicitud inválida'),{status})
+}
+async function transaction(action){
+ const c=await db.connect()
+ try{
+  await c.query('begin')
+  const result=await action(c)
+  await c.query('commit')
+  return result
+ }catch(e){await c.query('rollback');throw e}finally{c.release()}
+}
+function audit(c,user,action,detail=''){
+ return c.query('insert into ppay_panel.events(actor,action,detail) values($1,$2,$3)',[user?.actor||'Sistema',action,String(detail).slice(0,180)])
+}
+async function login({username='',role,password}){
+ requireValue(['admin','plus'].includes(role)&&typeof username==='string')
+ const name=username.trim().toLowerCase()
+ requireValue(!name||role==='admin'&&/^[a-z0-9_.-]{3,40}$/.test(name),401)
+ const account=name&&(await db.query('select * from ppay_panel.accounts where name=$1 and enabled',[name])).rows[0]
+ if(name&&!account){
+  access.encode('invalid')
+  requireValue(false,401)
+ }
+ access.verify(password,account||role)
+ const token=crypto.randomBytes(32).toString('hex')
+ return transaction(async c=>{
+  await c.query('delete from ppay_panel.sessions where expires<=now()')
+  if(name)requireValue((await c.query('select name from ppay_panel.accounts where name=$1 and enabled and pass=$2 for share',[name,account.pass])).rowCount,401)
+  await c.query('insert into ppay_panel.sessions(id,digest,level,account) values($1,$2,$3,$4)',[crypto.randomUUID(),hash(token),role,name||null])
+  await audit(c,{actor:name||('/'+role)},'Inicio de sesión')
+  return {token,role,permissions:account?.permissions||rights}
+ })
+}
+async function session(token){
+ requireValue(typeof token==='string'&&/^[0-9a-f]{64}$/.test(token),403)
+ const {rows:[user]}=await db.query(`select s.id,s.level,coalesce(s.account,'/'||s.level) actor,a.pass,a.permissions
+  from ppay_panel.sessions s left join ppay_panel.accounts a on a.name=s.account
+  where digest=$1 and expires>now() and (account is null or a.enabled)`,[hash(token)])
+ requireValue(user,403)
+ user.permissions??=rights
+ return user
+}
+function permit(user,path,body){
+ if(user.level==='plus')return
+ const can=k=>user.permissions.includes(k)
+ if(['/catalog','/revision','/lookup','/query-count','/verify','/logout'].includes(path))return
+ if(path==='/save'){
+  requireValue(body.delta===true&&Array.isArray(body.records)&&body.records.length<=1&&Array.isArray(body.removed),403)
+  if(body.removed.length)requireValue(can('delete')&&!body.records.length,403)
+  else requireValue(can('edit')&&(!Object.keys(body.uploads||{}).length||can('ids')),403)
+  return
+ }
+ const right={'/book-source':'import','/workbook':'import','/stats':'stats','/list':'ids','/remove-id':'ids'}[path]
+ requireValue(right&&can(right),403)
+}
+async function change(user,body){
+ requireValue(user.level==='plus',403)
+ return transaction(async c=>{
+  if(body.kind==='account'){
+   const {name,enabled,permissions,password,create}=body
+   requireValue(typeof name==='string'&&/^[a-z0-9_.-]{3,40}$/.test(name)&&!['admin','plus'].includes(name))
+   requireValue(typeof enabled==='boolean'&&Array.isArray(permissions)&&permissions.every(x=>rights.includes(x)))
+   requireValue(!permissions.includes('ids')||permissions.includes('edit'))
+   requireValue(typeof password==='string'&&((!create&&!password)||password.length>=12&&password.length<=256))
+   const args=[name,password?access.encode(password):null,enabled,permissions]
+   const result=await c.query(create?
+    'insert into ppay_panel.accounts(name,pass,enabled,permissions) values($1,$2,$3,$4) on conflict do nothing':
+    'update ppay_panel.accounts set pass=coalesce($2,pass),enabled=$3,permissions=$4,updated=now() where name=$1',args)
+   requireValue(result.rowCount,409)
+   await c.query('delete from ppay_panel.sessions where account=$1',[name])
+   await audit(c,user,create?'Alta de administrador':enabled?'Edición de administrador':'Administrador deshabilitado',name)
+  }else if(body.kind==='revoke'){
+   requireValue(body.id!==user.id)
+   const {rows:[s]}=await c.query("delete from ppay_panel.sessions where id=$1 returning coalesce(account,'/'||level) actor",[body.id])
+   if(s)await audit(c,user,'Sesión cerrada a distancia',s.actor)
+  }else if(body.kind==='notice'){
+   requireValue(typeof body.notice==='string'&&body.notice.length<=400)
+   await c.query('update ppay_panel.config set notice=$1 where id=1',[body.notice.trim()])
+   await audit(c,user,body.notice.trim()?'Comunicado publicado':'Comunicado retirado')
+  }else if(body.kind==='schedule'){
+   requireValue([0,1,7,30].includes(body.backup_days))
+   await c.query('update ppay_panel.config set backup_days=$1 where id=1',[body.backup_days])
+   await audit(c,user,'Frecuencia de respaldo',body.backup_days?body.backup_days+' días':'Desactivada')
+  }else if(body.kind==='config'){
+   requireValue(typeof body.maintenance==='boolean'&&typeof body.accent==='string'&&/^#[a-f0-9]{6}$/i.test(body.accent))
+   await c.query('update ppay_panel.config set maintenance=$1,accent=$2 where id=1',[body.maintenance,body.accent])
+   await audit(c,user,'Configuración modificada',body.maintenance?'Mantenimiento activo':'Servicio disponible')
+  }else requireValue(false)
+  return {ok:true}
+ })
+}
+async function config(){
+ return (await db.query('select notice,maintenance,accent,backup_days from ppay_panel.config where id=1')).rows[0]
+}
+async function dashboard(user){
+ const rows=async sql=>(await db.query(sql)).rows
+ const start=Date.now()
+ const settings=await config()
+ const latency=Date.now()-start
+ const [accounts,sessions,events,hours,hits]=await Promise.all([
+  rows('select name,enabled,permissions,updated from ppay_panel.accounts order by name'),
+  rows("select id,coalesce(account,'/'||level) actor,created,expires from ppay_panel.sessions where expires>now() order by created desc"),
+  rows('select * from ppay_panel.events order by stamp desc limit 150'),
+  rows("select to_char(hour,'YYYY-MM-DD HH24') as hour,total,misses from ppay_panel.metrics where hour>=date_trunc('day',now() at time zone 'America/Argentina/Buenos_Aires')-interval '29 days' order by hour"),
+  rows("select code,sum(total)::int total from ppay_panel.hits where day>=(now() at time zone 'America/Argentina/Buenos_Aires')::date-29 group by code order by total desc limit 10")
+ ])
+ return {settings,latency,accounts,sessions,events,hours,hits,current:user.id}
+}
+async function metric(keys){
+ await db.query(`with t as (select now() at time zone 'America/Argentina/Buenos_Aires' as dt),
+ hourly as (insert into ppay_panel.metrics select date_trunc('hour',dt),1,$2 from t
+ on conflict(hour) do update set total=metrics.total+1,misses=metrics.misses+excluded.misses)
+ insert into ppay_panel.hits select distinct dt::date,concat(d.datos->>'period',' · ',d.datos->>'code'),1 from t,desafios_ppay.desafios d join desafios_ppay.lanzamientos l on d.clave=l.desafio
+ where l.clave=any($1::uuid[]) on conflict(day,code) do update set total=hits.total+1`,[keys,keys.length?0:1])
+}
+module.exports={audit,login,session,permit,change,config,dashboard,metric}

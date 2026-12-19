@@ -1,0 +1,26 @@
+#noticeBar{background:#ebeaff;color:#272064;padding:14px 6%;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+header,.primary{background-color:var(--siteAccent,#5a4ff8)}
+#panelPlus:not([hidden]){display:grid;grid-template-columns:215px minmax(0,1fr);gap:30px;align-items:start}
+#panelPlus aside{display:grid;gap:5px;background:var(--panel,white);padding:18px 12px;border:1px solid var(--line,#e1e4f3);border-radius:18px}
+#panelPlus aside strong{color:#766ffe;padding:3px 12px 14px;letter-spacing:-.6px}
+#panelPlus aside button{justify-content:start;border:0;background:none;font-weight:500;color:inherit}
+#panelPlus aside button:hover,#panelPlus aside .selected{color:white;background:#5a4ff8}
+#panelPlus aside #backCatalog{margin-top:14px;border-top:1px solid var(--line,#ecebfa);font-weight:600}
+.panelBody{min-width:0}
+.panelBody h1{font-size:28px}
+.panelBody section{padding:21px;margin-top:17px;box-shadow:0 3px 14px #25285604}
+.panelBody h3{margin:0 0 14px}
+.panelBody .plusHero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(118deg,#3731af,#675bff);color:white;padding:26px}
+.plusHero small,.plusHero p{color:#eeeefe;margin:5px 0}.plusHero small{letter-spacing:1.6px;font-weight:650;font-size:11px}
+.plusHero h2{font-size:27px;letter-spacing:-1px}
+#panelPlus .plusHero button{background:white;color:#493fcf}
+.plusMetrics{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.plusMetrics strong{display:block;font-size:clamp(18px,2vw,26px);margin-top:6px}
+.plusTable{overflow:auto;margin-top:14px}.plusTable td,.plusTable th{font-size:14px;padding:12px}.plusTable td{white-space:normal;overflow-wrap:anywhere;min-width:94px}
+.plusCard progress{display:block;accent-color:#5a4ff8;width:100%;height:14px;margin:10px 0}
+.plusCheck{display:flex;gap:10px;align-items:center}.plusCheck input{width:18px;height:18px;margin:0;accent-color:#5a4ff8}
+.plusBar{display:grid;grid-template-columns:100px 1fr 70px;gap:10px;align-items:center;font-size:14px;margin-bottom:10px}
+#siteForm input[type=color]{height:46px;padding:5px}
+#panelEntry{white-space:nowrap}
+@media(max-width:950px){#panelPlus:not([hidden]){grid-template-columns:1fr;gap:18px}#panelPlus aside{display:flex;overflow-x:auto}#panelPlus aside button{white-space:nowrap}#panelPlus aside #backCatalog{margin:0}#panelPlus aside strong{display:none}nav:has(#panelEntry){flex-wrap:wrap;height:auto;gap:12px;padding:10px 0}nav:has(#panelEntry) button{min-height:38px}}
+@media(max-width:580px){.plusMetrics{grid-template-columns:1fr;gap:0}.panelBody section{padding:15px}.plusMetrics section{display:flex;justify-content:space-between;align-items:center;margin-top:8px}.plusMetrics strong{margin:0}}

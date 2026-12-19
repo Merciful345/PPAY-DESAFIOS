@@ -1,5 +1,6 @@
 ﻿const fs=require('node:fs')
 const path=require('node:path')
+const space=require('./espacio')
 const {randomUUID,createHash}=require('node:crypto')
 const {safeUrl,DEFAULT_URL,codeOf,sheets,readIds,ensure,periodOf}=require('./libro')
 const {catalogFromBook}=require('./catalogo')
@@ -7,7 +8,7 @@ const config=path.join(process.env.LOCALAPPDATA||'.','DesafiosPPay','libro-ymnsv
 const basePeriod='2026-12'
 async function sources(){
  if(process.env.VERCEL){
-  const links={[basePeriod]:DEFAULT_URL}
+  const links={}
   const {rows}=await require('./db').query("select distinct on (mes) coalesce(datos->>'period',left(datos->>'start',7)) mes,datos->>'sourceUrl' link from desafios_ppay.desafios where datos->>'sourceUrl' is not null order by mes,orden")
   for(const {mes,link} of rows)links[mes]=link
   return links
@@ -17,7 +18,7 @@ async function sources(){
 }
 async function source(period=basePeriod){
  ensure(/^20\d\d-(0[1-9]|1[0-2])$/.test(period),'Mes inválido.')
- const url=(await sources())[period]
+ const url=(await sources())[period]||(period===basePeriod?DEFAULT_URL:'')
  return url?safeUrl(url).href:''
 }
 async function remember(url,period){
@@ -26,7 +27,7 @@ async function remember(url,period){
  fs.writeFileSync(file,JSON.stringify({months:{...await sources(),[period]:url}}),{flag:'wx'})
  fs.renameSync(file,config)
 }
-async function plan(url,snap,tabs,details,reader=readIds,period=basePeriod){
+async function plan(url,snap,tabs,details,reader=readIds,period=basePeriod,keepUploads=true){
  const rows=[],records=[],uploads={}
  const existing=new Set(snap.records.filter(d=>periodOf(d)===period).map(d=>codeOf(d.code)))
  const digest=createHash('sha256').update(JSON.stringify([url,period,snap.revision]))
@@ -44,20 +45,29 @@ async function plan(url,snap,tabs,details,reader=readIds,period=basePeriod){
   const ids=[...list.ids].sort()
   if(!ids.length){row.action='Lista vacía';continue}
   const key=randomUUID(),chunks=[]
-  for(let offset=0;offset<ids.length;offset+=1000)chunks.push(ids.slice(offset,offset+1000).join('\n'))
-  digest.update(JSON.stringify(info)).update(ids.join('\n'))
+  digest.update(JSON.stringify(info))
+  for(let offset=0;offset<ids.length;offset+=1000){
+   const chunk=ids.slice(offset,offset+1000).join('\n')
+   if(keepUploads)chunks.push(chunk)
+   if(offset)digest.update('\n')
+   digest.update(chunk)
+  }
   records.push({...info,uid:randomUUID(),runs:[{key,count:ids.length,day:''}]})
-  uploads[key]=chunks
+  if(keepUploads)uploads[key]=chunks
   row.count=ids.length;row.action='Crear'
  }
  digest.update(JSON.stringify(rows))
  return {rows,records,uploads,signature:digest.digest('hex')}
 }
 let active=false
-async function scan(url,apply,signature,automatic,period){
+async function scan(url,apply,signature,automatic,period,actor){
  ensure(!active,'Hay una revisión en curso. Volvé a intentar en unos segundos.')
  active=true
  try{
+  // Un enlace guardado no debe recrear un mes eliminado.
+  const {execute}=require('./api')
+  const snap=await execute('/catalog',{})
+  if(automatic&&!snap.records.some(d=>d.sourceUrl&&(d.period||d.start.slice(0,7))===period))return {changes:0,rows:[]}
   const link=safeUrl(url).href
   const tabs=await sheets(link)
   const year=link.split('/').pop().match(/20\d{2}/)?.[0]
@@ -66,14 +76,19 @@ async function scan(url,apply,signature,automatic,period){
   ensure([...tabs.keys()].every(k=>k.endsWith(month)),'Las pestañas no corresponden al mes elegido.')
   const details=await catalogFromBook(tabs,link,period)
   ensure([...details.rows.keys()].every(k=>k.endsWith(month)),'Hay códigos Data de otro mes.')
-  const {execute}=require('./api')
-  const snap=await execute('/catalog',{})
-  const {records,rows,uploads,signature:current}=await plan(link,snap,tabs,details,readIds,period)
+  const {records,rows,uploads,signature:current}=await plan(link,snap,tabs,details,readIds,period,apply)
   const result={url:link,rows,changes:records.length,signature:current}
+  if(records.length){
+   result.space=await space.inspect(require('./db'),space.estimate(records))
+   if(result.space.blocked){
+    if(apply)space.stop(result.space.message)
+    for(const row of rows)if(row.action==='Crear')row.action='Sin espacio suficiente'
+   }
+  }
   if(!apply)return result
   ensure(automatic||current===signature,'La fuente o el catálogo cambió. Volvé a revisar el enlace.')
   if(records.length){
-   await execute('/save',{delta:true,revision:snap.revision,records,uploads,removed:[],newOnly:true})
+   await execute('/save',{delta:true,revision:snap.revision,records,uploads,removed:[],newOnly:true},actor)
    result.snapshot=await execute('/catalog',{})
   }
   if(!automatic)await remember(link,period)
@@ -83,9 +98,9 @@ async function scan(url,apply,signature,automatic,period){
   throw Object.assign(Error('import'),{status:502,publicMessage:'No se pudo completar la revisión. Comprobá la conexión y la URL.'})
  }finally{active=false}
 }
-async function processBook({url,apply,signature,period=basePeriod}){
+async function processBook({url,apply,signature,period=basePeriod},actor){
  const saved=await source(period)
- return scan(url||saved,apply===true,signature,false,period)
+ return scan(url||saved,apply===true,signature,false,period,actor)
 }
 let running=false
 function startMonitor(){
@@ -93,6 +108,7 @@ function startMonitor(){
  running=true
  async function tick(){
   try{
+   await require('./respaldo').scheduled().catch(()=>console.warn('Respaldo pendiente'))
    for(const period of Object.keys(await sources())){
     try{
      const result=await scan(await source(period),true,null,true,period)

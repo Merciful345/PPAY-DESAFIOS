@@ -3,12 +3,33 @@ const paths={flag:'M5 21V4Q9 1 13 4T21 4V15Q17 18 13 15T5 15',grid:'M3 3h7v7H3zM
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'
 $('catalog').innerHTML=icon('grid')+'Catálogo';$('launch').innerHTML=icon('cal')+'Lanzamientos';$('searchbox').insertAdjacentHTML('afterbegin',icon('search'))
 let db,data,mode=false
+const theme=document.createElement('button')
+theme.id='theme'
+$('help').after(theme)
+function setTheme(dark){
+ document.documentElement.classList.toggle('dark',dark)
+ theme.title=dark?'Usar modo claro':'Usar modo oscuro'
+ theme.setAttribute('aria-label',theme.title)
+ theme.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">'+(dark?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>':'<path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>')+'</svg>'
+}
+setTheme(false)
+try{setTheme(localStorage.getItem('ppay.theme')==='dark')}catch{}
+theme.onclick=()=>{
+ const dark=!document.documentElement.classList.contains('dark')
+ setTheme(dark)
+ try{localStorage.setItem('ppay.theme',dark?'dark':'light')}catch{}
+}
 let adminToken=''
-const adminRoute=()=>location.hash==='#/admin'
-window.addEventListener('hashchange',()=>location.reload())
+let sessionRole='',permissions=[]
+const allowed=k=>canManage()&&(isPlus()||permissions.includes(k))
+const adminRoute=()=>location.pathname!=='/'?'':location.hash==='#/admin/+'?'plus':location.hash==='#/admin'?'admin':''
+const canManage=()=>Boolean(adminToken)&&sessionRole===adminRoute()
+const isPlus=()=>canManage()&&sessionRole==='plus'
+window.addEventListener('hashchange',()=>{adminToken='';location.reload()})
 function leaveAdmin(){
+ if(adminToken)api('logout').catch(()=>{})
  adminToken=''
- location.replace(location.pathname+location.search)
+ location.replace('/')
 }
 let queryTotal=-1
 function displayCount(total){
@@ -18,30 +39,179 @@ function displayCount(total){
  $('queryCount').textContent=n.toLocaleString('es-AR')+(n===1?' consulta':' consultas')
  $('queries').hidden=false
 }
+async function openStats(){
+ if(!allowed('stats'))return
+
+ show('Estadísticas','<p>Consultando el catálogo…</p>')
+ const dialog=$('modal')
+ dialog.classList.add('reportDialog')
+ dialog.addEventListener('close',()=>{
+  dialog.classList.remove('reportDialog')
+  if($('reportFrame'))$('body').replaceChildren()
+ },{once:true})
+ try{
+  const stats=await api('stats')
+  if(!dialog.open||!dialog.classList.contains('reportDialog'))return
+  const html=presentation(stats)
+  $('body').innerHTML='<div class="row between reportActions"><button class="link" id="saveReport">Descargar HTML</button><button class="primary" id="printReport">Imprimir o guardar PDF</button></div><iframe id="reportFrame" title="Desafíos en cifras"></iframe>'
+  const frame=$('reportFrame')
+  frame.srcdoc=html
+  $('printReport').onclick=()=>frame.contentWindow.print()
+  $('saveReport').onclick=()=>{
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}))
+   a.download='Desafios-'+date()+'.html'
+   a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }
+ }catch(e){if(dialog.classList.contains('reportDialog'))$('err').textContent=cloudMessage(e)}
+}
+function preference(key,options,fallback){
+ try{
+  const value=Number(localStorage.getItem('ppay.admin.'+key))
+  if(options.includes(value))return value
+ }catch{}
+ return fallback
+}
+let warningAt=preference('warning',[70,80,90,95],80)
+let idleMinutes=preference('idle',[2,5,10],10)
+let resetAdminTimer,usage
+const mb=n=>(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:2})+' MB'
+function refreshUsage(){
+ if(isPlus())api('storage').then(displayUsage).catch(()=>{})
+}
+function displayUsage(s){
+ usage=s
+ const warn=s.used*100>=warningAt*s.limit
+ $('settings').classList.toggle('danger',warn)
+ $('settings').textContent=warn?'Configuración · '+mb(s.available)+' libres':'Configuración'
+ if($('spaceWarning'))$('spaceWarning').hidden=!warn
+}
+async function backupPanel(panel,initial,after){
+ if(!isPlus())return
+
+ panel.innerHTML='<h3>Copias de seguridad</h3><p role="status">Consultando destino…</p>'
+ const info=panel.querySelector('p')
+ try{
+  const state=initial||await api('backup-status')
+  if(!state.configured){
+   info.textContent='Falta configurar la segunda base de datos y la clave de cifrado en el servidor.'
+   return
+  }
+  info.textContent=state.last?'Última copia verificada · '+new Date(state.last).toLocaleString('es-AR'):'Todavía no hay copias.'
+  const button=document.createElement('button')
+  button.className='primary'
+  button.textContent='Crear respaldo'
+  button.onclick=async()=>{
+   button.disabled=true
+   const result=await authorize('Crear respaldo','Se copiarán todos los desafíos y sus listas de IDs a la segunda base, con cifrado. Las copias anteriores se conservarán.',async password=>{
+    const status=document.querySelector('.accessBox [role=alert]')
+    if(status)status.textContent='Creando y verificando la copia…'
+    return api('backup',{password})
+   },'Crear respaldo')
+   if(result)await (after?after():backupPanel(panel))
+   button.disabled=false
+  }
+  panel.append(button)
+ }catch{info.textContent='No se pudo verificar el destino. Revisá la configuración de respaldo.'}
+}
+async function openSettings(){
+ if(!isPlus())return
+ show('Configuración','<div id="adminSpace">Consultando almacenamiento…</div>')
+ const area=$('adminSpace')
+ try{
+  const s=await api('storage')
+  if(!area.isConnected||!$('modal').open)return
+  const options=(list,current,unit)=>list.map(n=>`<option value="${n}" ${n===current?'selected':''}>${n}${unit}</option>`).join('')
+  area.innerHTML=`<div class="row between"><strong>Almacenamiento</strong><button class="plain link" id="refreshSpace">Actualizar</button></div>
+   <h2>${mb(s.available)} disponibles</h2>
+   <progress aria-label="Espacio usado" max="${s.limit}" value="${s.used}" style="width:100%;accent-color:#5a4ff8"></progress>
+   <div class="row between"><span>${mb(s.used)} usados</span><strong>${(100*s.used/s.limit).toLocaleString('es-AR',{maximumFractionDigits:1})}%</strong></div>
+   <p id="spaceWarning" class="danger" role="alert" hidden>Se alcanzó el umbral de almacenamiento. Revisá el espacio antes de importar.</p>
+   <h3>Datos por mes</h3>
+   <div style="overflow:auto"><table style="min-width:420px;width:100%"><thead><tr><th>Mes</th><th>Desafíos</th><th>Participaciones</th><th>Listas</th></tr></thead>
+   <tbody>${s.months.map(m=>`<tr><td>${esc(monthName(m.period))}</td><td>${m.challenges}</td><td>${Number(m.entries).toLocaleString('es-AR')}</td><td>${mb(m.bytes)}</td></tr>`).join('')}</tbody></table></div>
+   <small>Las listas excluyen índices y otros datos de la base. Borrar un mes puede dejar espacio reutilizable sin reducir el tamaño total.</small>
+   <div id="backupPanel"></div>
+   <h3>Preferencias de este navegador</h3>
+   <form id="adminPrefs">
+    <label>Avisar al llegar al<select name="warning">${options([70,80,90,95],warningAt,'%')}</select></label>
+    <label>Cerrar por inactividad<select name="idle">${options([2,5,10],idleMinutes,' min')}</select></label>
+    <div class="wide row between"><span role="status" id="prefsStatus"></span><button class="primary">Guardar preferencias</button></div>
+   </form>`
+  displayUsage(s)
+  backupPanel($('backupPanel'))
+  $('refreshSpace').onclick=openSettings
+  $('adminPrefs').onsubmit=e=>{
+   e.preventDefault()
+   const {warning,idle}=e.target.elements
+   try{
+    localStorage.setItem('ppay.admin.warning',warning.value)
+    localStorage.setItem('ppay.admin.idle',idle.value)
+    warningAt=Number(warning.value)
+    idleMinutes=Number(idle.value)
+    resetAdminTimer()
+    displayUsage(usage)
+    $('prefsStatus').textContent='Preferencias guardadas'
+   }catch{$('prefsStatus').textContent='No se pudo guardar en este navegador.'}
+  }
+ }catch(e){if(area.isConnected)area.textContent=cloudMessage(e)}
+}
 async function boot(){
  if(adminRoute()){
   $('loginLink').remove()
-  const session=await authorize('Administración','Ingresá la contraseña para gestionar desafíos y listas.',password=>api('admin-login',{password}),'Ingresar')
-  if(!session)return leaveAdmin()
+  const role=adminRoute()
+  const session=await authorize(role==='plus'?'Administración avanzada':'Administración',
+   role==='plus'?'Ingresá la contraseña de acceso completo.':'Ingresá la contraseña para gestionar desafíos y listas.',
+   (password,username)=>api('admin-login',{password,role,username}),'Ingresar')
+  if(!session||session.role!==role||adminRoute()!==role)return leaveAdmin()
+  permissions=session.permissions||[]
+  sessionRole=session.role
   adminToken=session.token
+  if(isPlus()){
+   const settings=document.createElement('button')
+   settings.id='settings'
+   settings.className='link'
+   settings.textContent='Configuración'
+   settings.onclick=openSettings
+   $('title').parentElement.after(settings)
+   refreshUsage()
+   const remove=document.createElement('button')
+   remove.id='removeMonth'
+   remove.className='plain danger'
+   remove.textContent='Eliminar mes'
+   remove.hidden=true
+   remove.onclick=deleteMonth
+   $('titleActions').prepend(remove)
+  }
+  if(allowed('stats')){
+   const stats=document.createElement('button')
+   stats.className='link'
+   stats.textContent='Estadísticas'
+   stats.onclick=openStats
+   $('title').parentElement.after(stats)
+  }
+  if(!allowed('import'))$('importBook').remove()
+  if(isPlus())mountPanel()
   const exit=document.createElement('button')
   exit.id='adminExit'
-  exit.textContent='Salir de administración'
+  exit.textContent=isPlus()?'Salir de Admin+':'Salir de administración'
   exit.onclick=leaveAdmin
   $('launch').after(exit)
   let timer
-  const reset=()=>{clearTimeout(timer);timer=setTimeout(leaveAdmin,600000)}
+  const reset=resetAdminTimer=()=>{clearTimeout(timer);timer=setTimeout(leaveAdmin,idleMinutes*60000)}
   for(const type of ['pointerdown','keydown','input','scroll'])window.addEventListener(type,reset,{passive:true})
   reset()
   setTimeout(leaveAdmin,1799000)
   window.addEventListener('pageshow',e=>{if(e.persisted)leaveAdmin()})
  }else{
   $('titleActions').remove()
+  if(!await loadSite())return
  }
  connectCloud()
 }
 const date=(offset=0)=>{let d=new Date();d.setDate(d.getDate()+offset);return d.toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'})}
-const fmt=s=>s.split('-').reverse().join('/')
+const fmt=s=>esc(s.split('-').reverse().join('/'))
 const sample=()=>['Compras en supermercados','Pago de servicios','Recarga de celular','Compras con tarjeta'].map((name,i)=>({id:'DES-00'+(i+1),name,code:['SUPER','SERVICIOS','RECARGA','TARJETA'][i],prize:'Reintegro',pct:[25,20,30,15][i],cap:[5000,3000,2000,4000][i],start:date([-10,-5,4,-40][i]),end:date([20,25,34,-10][i]),from:date([21,26,35,-9][i]),until:date([30,35,45,-2][i]),legal:'Ejemplo de promoción con un reintegro por persona.',type:['bag','bolt','phone','card'][i],demo:true,runs:[]}))
 function canonical(id){
   return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)?id.toLowerCase():id
@@ -134,7 +304,8 @@ async function readList(r){
 }
 function save(next,update){if(remote)return saveCloud(next,update)}
 const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
-const thisMonth=date().slice(0,7)
+let thisMonth=date().slice(0,7)
+let daySeen=date()
 const periodOf=d=>d.period||d.start.slice(0,7)
 const monthName=p=>months[Number(p.slice(5))-1]+' '+p.slice(0,4)
 const codeKey=v=>v.trim().toUpperCase().replace(/\s+/g,'').replace(/^(\d)([A-Z]{3})$/,'0$1$2')
@@ -149,7 +320,7 @@ function renderMonths(){
    const active=items.filter(d=>status(d)==='Activo').length
    return `<button class="monthTile ${p===thisMonth?'currentMonth':''}" onclick="selectMonth('${p}')">
      <span class="row between"><b>${name}</b>${p===thisMonth?'<span class="count">Actual</span>':icon(items.length||!adminToken?'cal':'plus')}</span>
-     <span class="monthDetails">${items.length?items.length+(items.length===1?' desafío':' desafíos')+(active?' · '+active+(active===1?' activo':' activos'):'') :adminToken?'Crear desafíos':'Sin desafíos'}</span>
+     <span class="monthDetails">${items.length?items.length+(items.length===1?' desafío':' desafíos')+(active?' · '+active+(active===1?' activo':' activos'):'') :allowed('edit')?'Crear desafíos':'Sin desafíos'}</span>
    </button>`
  }).join('')
 }
@@ -178,6 +349,7 @@ function view(m){
  $('calendar').hidden=!home
  $('records').hidden=home
  $('heading').textContent=m?'Lanzamientos':'Catálogo de desafíos'
+ if(adminToken)$('add').hidden=!allowed(m?'ids':'edit')
  if(adminToken)$('add').innerHTML=icon('plus')+(m?'Gestionar IDs':'Nuevo desafío')
  $('query').value=$('filter').value=''
  $('prevMonth').disabled=period==='2000-01'
@@ -190,15 +362,23 @@ function percent(d){return d.pct==null||d.pct===''?'N/A':esc(d.pct)+'%'}
 function amount(d){return d.cap==null||d.cap===''?'N/A':'$'+Number(d.cap).toLocaleString('es-AR')}
 function render(){
 if(home){renderMonths();return}
+if(isPlus())$('removeMonth').hidden=!remote||!data.some(d=>periodOf(d)===period)
 let rows=data.flatMap((d,i)=>(mode?d.runs:[null]).map((r,j)=>({d,i,r,j,state:status(d,r)}))).filter(({d,state})=>periodOf(d)===period&&(!$('filter').value||state===$('filter').value)&&[d.name,d.id,d.code].join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()))
 if(mode)rows.sort((a,b)=>(b.r.day||'').localeCompare(a.r.day||''))
 $('count').textContent=rows.length
 $('grid').innerHTML='<thead><tr>'+(mode?['Desafío','Lanzamiento','IDs habilitados','Estado','Acciones']:['Código (Data)','Premio','Vigencia','Estado','Lanzamientos','Acciones']).filter(x=>adminToken||x!=='Acciones').map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(({d,i,r,j,state})=>{
 let k=d.type||'flag',color=({bolt:'#dc7812',phone:'#087e70',card:'#3777da'})[k]||'#5a4ff8'
-return `<tr><td><div class="row"><span class="icon" style="color:${color};background:${color}15">${icon(k)}</span><div><button class="openDetail" title="Ver detalle del desafío" onclick="detail(${i})">${esc(d.code)}</button><small>CRM: ${esc(d.id||"N/A")}${d.demo?' · Ejemplo':''}</small></div></div></td>${r?'<td>'+listLabel(d,r)+'</td><td>'+r.count.toLocaleString('es-AR')+'</td>':'<td><b>'+esc(d.prize)+'</b><small>'+(percent(d)==='N/A'?'':percent(d)+' · ')+'Tope '+amount(d)+'</small></td><td>'+fmt(d.start)+' – '+fmt(d.end)+'</td>'}<td><span class="badge ${state}">${state}</span></td>${r?'':'<td><button class="plain link" onclick="'+(adminToken?'list':'detail')+'('+i+')">'+icon('cal')+d.runs.length+'</button></td>'}${adminToken?`<td><div class="row"><button class="plain" title="Editar" onclick="${r?'run('+i+','+j+')':'edit('+i+')'}">${icon('edit')}</button>${r?'<button class="plain link" onclick="download('+i+','+j+')">Descargar IDs</button><button class="plain danger" title="Eliminar ID" onclick="removeFromList('+i+')">'+trashIcon()+'</button>':'<button class="plain link" title="Gestionar IDs" onclick="run('+i+')">'+icon(d.runs.length?'cal':'plus')+'</button><button class="plain danger" title="Eliminar desafío" aria-label="Eliminar desafío" onclick="confirmDelete('+i+')">'+trashIcon()+'</button>'}</div></td>`:''}</tr>`
+return `<tr><td><div class="row"><span class="icon" style="color:${color};background:${color}15">${icon(k)}</span><div><button class="openDetail" title="Ver detalle del desafío" onclick="detail(${i})">${esc(d.code)}</button><small>CRM: ${esc(d.id||"N/A")}${d.demo?' · Ejemplo':''}</small></div></div></td>${r?'<td>'+listLabel(d,r)+'</td><td>'+r.count.toLocaleString('es-AR')+'</td>':'<td><b>'+esc(d.prize)+'</b><small>'+(percent(d)==='N/A'?'':percent(d)+' · ')+'Tope '+amount(d)+'</small></td><td>'+fmt(d.start)+' – '+fmt(d.end)+'</td>'}<td><span class="badge ${state}">${state}</span></td>${r?'':'<td><button class="plain link" onclick="'+(allowed('ids')?'list':'detail')+'('+i+')">'+icon('cal')+d.runs.length+'</button></td>'}${adminToken?`<td><div class="row"><button class="plain" title="Editar" onclick="${r?'run('+i+','+j+')':'edit('+i+')'}">${icon('edit')}</button>${r?'<button class="plain link" onclick="download('+i+','+j+')">Descargar IDs</button><button class="plain danger" title="Eliminar ID" onclick="removeFromList('+i+')">'+trashIcon()+'</button>':'<button class="plain link" title="Gestionar IDs" onclick="run('+i+')">'+icon(d.runs.length?'cal':'plus')+'</button><button class="plain danger" title="Eliminar desafío" aria-label="Eliminar desafío" onclick="confirmDelete('+i+')">'+trashIcon()+'</button>'}</div></td>`:''}</tr>`
 }).join('')+'</tbody>'
+if(adminToken){
+ const needed={edit:'edit',run:'ids',download:'ids',removeFromList:'ids',confirmDelete:'delete'}
+ for(const b of $('grid').querySelectorAll('button[onclick]')){
+  const perm=needed[b.getAttribute('onclick').split('(')[0]]
+  if(perm&&!allowed(perm))b.remove()
+ }
+}
 if(!rows.length)$('grid').innerHTML='<tr><td class="empty">'+($('query').value||$('filter').value?'No hay resultados para estos filtros.':mode?'Todavía no hay lanzamientos.':adminToken?'Creá tu primer desafío para empezar.':'No hay desafíos para este mes.')+'</td></tr>'
-$('foot').innerHTML=(adminToken&&!mode&&data.some(d=>d.demo)?'<button class="plain link" onclick="clean()">Quitar ejemplos</button>':'')
+$('foot').innerHTML=(isPlus()&&!mode&&data.some(d=>d.demo)?'<button class="plain link" onclick="clean()">Quitar ejemplos</button>':'')
 }
 function detail(i){
   const d=data[i], state=status(d)
@@ -213,24 +393,26 @@ function detail(i){
   ]
   show('Detalle del desafío',`
     <div class="row between detailTop"><span class="badge ${state}">${state}</span>
-      ${adminToken?`<button class="plain link" onclick="edit(${i})">${icon('edit')} Editar desafío</button>`:''}</div>
+      ${allowed('edit')?`<button class="plain link" onclick="edit(${i})">${icon('edit')} Editar desafío</button>`:''}</div>
     <h3 class="fullText">${esc(d.name)}</h3>
     <dl class="info">${fields.map(([key,value])=>`<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>
     <div class="row between"><h3>Lanzamientos (${d.runs.length})</h3>
-      ${!adminToken?'':d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="plain link" onclick="run('+i+')">Cargar IDs</button>'}</div>
+      ${!allowed('ids')?'':d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="plain link" onclick="run('+i+')">Cargar IDs</button>'}</div>
     ${d.runs.map((r,j)=>`<article class="row between">
       <div><b>${listLabel(d,r)}</b> · ${r.count.toLocaleString('es-AR')} IDs</div>
-      ${adminToken?`<div class="row"><button class="plain link" onclick="run(${i},${j})">Ver y editar IDs</button>
+      ${allowed('ids')?`<div class="row"><button class="plain link" onclick="run(${i},${j})">Ver y editar IDs</button>
       <button class="plain link" onclick="download(${i},${j})">Descargar</button></div>`:''}
     </article>`).join('')||'<p>Sin lanzamientos registrados.</p>'}
     <h3>Legales y contexto</h3><div class="fullText">${esc(d.legal)}</div>
-    <div class="row between detailBottom">${adminToken?`<button class="plain danger" onclick="confirmDelete(${i})">${trashIcon()} Eliminar desafío</button>`:''}
+    <div class="row between detailBottom">${allowed('delete')?`<button class="plain danger" onclick="confirmDelete(${i})">${trashIcon()} Eliminar desafío</button>`:''}
     <button onclick="$('modal').close()">Cerrar</button></div>`)
 }
 function trashIcon(){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>'
 }
 function confirmDelete(i){
+ if(!allowed('delete'))return
+
   const d=data[i], total=d.runs.reduce((n,r)=>n+r.count,0)
   show('¿Eliminar este desafío?',`
     <h3 class="fullText">${esc(d.name)}</h3>
@@ -247,10 +429,14 @@ function confirmDelete(i){
     save(data.filter((_,index)=>index!==i))
   }
 }
-function clean(){if(confirm('¿Quitar los desafíos de ejemplo?'))save(data.filter(d=>!d.demo))}
+function clean(){
+ if(!canManage())return
+if(confirm('¿Quitar los desafíos de ejemplo?'))save(data.filter(d=>!d.demo))}
 function show(title,html){$('caption').textContent=title;$('body').innerHTML=html;$('err').textContent='';$('modal').showModal();$('modal').scrollTop=0}
 function actions(){return '<div class="row wide between"><small>Los cambios válidos se guardan automáticamente.</small><button type="button" class="primary" onclick="finishDialog()">Cerrar</button></div>'}
 function edit(i=-1){
+ if(!allowed('edit'))return
+
 let d=data[i]||{runs:[],period}
 show((i<0?'Nuevo desafío':'Editar desafío')+' · '+monthName(periodOf(d)),'<form id="form"><small class="wide">Si no aplican, dejá en blanco el ID de CRM, el tope, el porcentaje o ambas fechas del premio. Se mostrarán como N/A.</small>'+[['id','ID promo ganada (CRM)'],['code','Código requerido (Data)'],['name','Desafío'],['prize','Premio'],['cap','Tope promo ($)','number'],['pct','% promo','number'],['start','Desafío desde','date'],['end','Desafío hasta','date'],['from','Premio desde','date'],['until','Premio hasta','date']].map(([key,label,type='text'])=>`<label>${label}<input ${["code","name","prize","start","end"].includes(key)?"required":""} name="${key}" type="${type}" value="${esc(d[key]??'')}" ${type==='number'?'min="0" step="0.01"'+(key==='pct'?' max="100"':''):''}></label>`).join('')+'<label class="wide">Legales y contexto del desafío<textarea required rows="4" name="legal">'+esc(d.legal||'')+'</textarea></label>'+actions()+'</form>')
 const form=$('form')
@@ -300,6 +486,8 @@ function authorize(title,description,action,submitText='Confirmar'){
  <form><label class="wide">Contraseña actual<input name="current" autocomplete="current-password" type="password" required maxlength="256"></label>
 
  <div class="wide danger" role="alert"></div><div class="row between wide"><button type="button">Cancelar</button><button class="primary" type="submit">${esc(submitText)}</button></div></form>`
+ if(submitText==='Eliminar mes')box.querySelector('[type=submit]').className='destructive'
+ if(submitText==='Ingresar'&&adminRoute()==='admin')box.querySelector('form').insertAdjacentHTML('afterbegin','<label class="wide">Usuario (opcional)<input name="username" autocomplete="username" maxlength="40" placeholder="Dejá vacío para la cuenta principal"></label>')
  document.body.append(box)
  const form=box.querySelector('form'),error=box.querySelector('[role=alert]')
  let busy=false
@@ -314,7 +502,7 @@ function authorize(title,description,action,submitText='Confirmar'){
    busy=true;error.textContent='Verificando…'
    for(const b of form.querySelectorAll('button'))b.disabled=true
    try{
-    const result=await action(current.value)
+    const result=await action(current.value,form.elements.username?.value.trim()||'')
     resolve(result);box.close()
    }catch(e){
     error.textContent=cloudMessage(e);current.value='';current.focus()
@@ -323,7 +511,18 @@ function authorize(title,description,action,submitText='Confirmar'){
   box.showModal()
  })
 }
+async function deleteMonth(){
+ const target=period,ver=revision,items=data.filter(d=>periodOf(d)===target)
+ if(!isPlus()||!remote||pendingCloud||!items.length)return
+ const count=items.flatMap(d=>d.runs).reduce((sum,r)=>sum+r.count,0)
+ const snap=await authorize('Eliminar '+monthName(target),
+  'Se borrará todo el mes, incluso lo que oculten los filtros. Desafíos: '+items.length+'. Participaciones: '+count.toLocaleString('es-AR')+'. Se detendrá la importación automática del mes. Esta acción no se puede deshacer.',
+  password=>api('remove-month',{period:target,revision:ver,expected:items.length,password}),'Eliminar mes')
+ if(snap)setRemote(snap)
+}
 async function removeClient(i,id){
+ if(!allowed('ids'))return
+
  const d=data[i],ver=revision
  if(!d||!id||pendingCloud)return
  pendingCloud=true
@@ -333,12 +532,18 @@ async function removeClient(i,id){
  }finally{pendingCloud=false}
 }
 function removeFromList(i){
+ if(!allowed('ids'))return
+
  const d=data[i]
  show('Eliminar ID · '+d.code,'<form id="removeForm"><label class="wide">ID de cliente<input type="text" required autocomplete="off" name="client" placeholder="Ingresá el ID completo"></label><button class="destructive wide">Eliminar ID</button></form>')
  $('removeForm').onsubmit=e=>{e.preventDefault();removeClient(i,e.target.elements.client.value.trim())}
 }
-function list(i){let d=data[i];show('Lanzamientos · '+d.code,`<p>${esc(d.name)}</p>`+d.runs.map((r,j)=>`<article class="row between">${listLabel(d,r)} · ${r.count} IDs<button onclick="run(${i},${j})">Editar</button></article>`).join('')+`<p>${d.runs.length?'':'Sin lanzamientos registrados.'}</p>${d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="primary" onclick="run('+i+')">Cargar IDs</button>'}`)}
+function list(i){
+ if(!allowed('ids'))return
+let d=data[i];show('Lanzamientos · '+d.code,`<p>${esc(d.name)}</p>`+d.runs.map((r,j)=>`<article class="row between">${listLabel(d,r)} · ${r.count} IDs<button onclick="run(${i},${j})">Editar</button></article>`).join('')+`<p>${d.runs.length?'':'Sin lanzamientos registrados.'}</p>${d.runs.length?'<button class="plain danger" onclick="removeFromList('+i+')">Eliminar ID</button>':'<button class="primary" onclick="run('+i+')">Cargar IDs</button>'}`)}
 function run(i=-1,j=-1){
+ if(!allowed('ids'))return
+
 if(i<0&&!data.some(x=>periodOf(x)===period))return show('Nuevo lanzamiento','<p>Primero necesitás un desafío.</p><button class="primary" onclick="edit()">Nuevo desafío</button>')
 if(i>=0&&data[i].runs.length)j=0
 let r=data[i]?.runs[j]
@@ -481,7 +686,9 @@ form.finish=()=>{
 }
 form.onsubmit=e=>{e.preventDefault();form.finish()}
 }
-async function download(i,j){let d=data[i],r=d.runs[j],chunks=await readList(r),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([chunks.join('\n').replaceAll('\n','\r\n')],{type:'text/plain'}));a.download='ids-'+(d.id||d.code)+'-'+(r.day||'lista-'+(j+1))+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+async function download(i,j){
+ if(!allowed('ids'))return
+let d=data[i],r=d.runs[j],chunks=await readList(r),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([chunks.join('\n').replaceAll('\n','\r\n')],{type:'text/plain'}));a.download='ids-'+(d.id||d.code)+'-'+(r.day||'lista-'+(j+1))+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('catalog').onclick=()=>selectMonth(period);$('launch').onclick=()=>selectMonth(period,true);$('query').oninput=$('filter').onchange=render;$('add').onclick=()=>mode?run():edit();$('closeBtn').onclick=()=>$('modal').close()
 
 async function clientMatches(records,id,refresh){
@@ -505,6 +712,22 @@ function matchPeriod(start,end){
  const first=start.slice(0,7)===end.slice(0,7)?start.slice(8,10):short(start)
  return first+(start.slice(0,4)===end.slice(0,4)?'':' '+start.slice(0,4))+' al '+short(end)+' '+end.slice(0,4)
 }
+function deadline(start,end){
+ if(!start||!end)return ''
+ const today=date()
+ if(today<start)return '<span>Próximamente</span>'
+ if(today>end)return ''
+ const left=(Date.parse(end)-Date.parse(today))/86400000
+ return '<span class="'+(left<=3?'soon':'')+'">'+(left===0?'Vence hoy':left===1?'Vence mañana':'Quedan '+left+' días')+'</span>'
+}
+function reply(d){
+ const today=date()
+ const opening=today<d.start?'El desafío comienza el '+fmt(d.start)+'.':today>d.end?'El desafío finalizó el '+fmt(d.end)+'.':'Podés participar hasta el '+fmt(d.end)+' inclusive.'
+ const lines=['¡Hola! '+opening,'Desafío: '+matchMoney(d.name),'Premio por cumplirlo: '+matchReward(d)]
+ if(amount(d)!=='N/A')lines.push('Tope: '+amount(d))
+ if(d.from&&d.until)lines.push('Vigencia del premio: '+matchPeriod(d.from,d.until)+'.')
+ return lines.join('\n')
+}
 let sequence=0
 async function lookupClient(refresh=false) {
   const token=++sequence
@@ -521,11 +744,21 @@ async function lookupClient(refresh=false) {
       : 'Todavía no hay listas cargadas. Agregá un lanzamiento con los IDs habilitados.'
     return
   }
-  matches.sort((a,b)=>periodOf(a.d).localeCompare(periodOf(b.d))||a.d.code.localeCompare(b.d.code,'es',{numeric:true}))
-  results.innerHTML='<div class="matchHeading"><h2>'+matches.length+(matches.length===1?' desafío encontrado':' desafíos encontrados')+'</h2><small>Cliente <code>'+esc(id)+'</code></small></div><div class="matchCards">'+
-   matches.map(({d,r})=>{
+  const current=date().slice(0,7)
+  const groups=new Map()
+  for(const match of matches){
+   const month=periodOf(match.d)
+   if(!groups.has(month))groups.set(month,[])
+   groups.get(month).push(match)
+  }
+  const periods=[...groups.keys()].sort()
+  const past=periods.filter(p=>p<current).reverse()
+  const future=periods.filter(p=>p>current)
+  const cards=month=>'<div class="matchCards">'+groups.get(month)
+   .sort((a,b)=>a.d.code.localeCompare(b.d.code,'es',{numeric:true}))
+   .map(({d,r})=>{
     const state=status(d,r),index=data.indexOf(d)
-    return `<article>
+    return `<article data-record="${index}">
      <div class="matchTop">
       <span class="matchFlag" aria-hidden="true">${icon('flag')}</span>
       <div><button class="openDetail" onclick="detail(${index})">${esc(d.code)}</button>
@@ -539,17 +772,40 @@ async function lookupClient(refresh=false) {
       <div class="rewardStats">${amount(d)==='N/A'?'':'<span>Tope <b>'+amount(d)+'</b></span>'}${percent(d)==='N/A'?'':'<span>Promo <b>'+percent(d)+'</b></span>'}</div>
      </div>
      <dl class="matchDates">
-      <div><dt>${icon('cal')}Desafío</dt><dd>${matchPeriod(d.start,d.end)}</dd></div>
-      <div><dt>${icon('cal')}Premio</dt><dd>${matchPeriod(d.from,d.until)}</dd></div>
+      <div><dt>${icon('cal')}Desafío</dt><dd>${matchPeriod(d.start,d.end)}${deadline(d.start,d.end)}</dd></div>
+      <div><dt>${icon('cal')}Premio</dt><dd>${matchPeriod(d.from,d.until)}${deadline(d.from,d.until)}</dd></div>
      </dl>
      <details><summary>Legales y contexto</summary><div class="fullText">${esc(d.legal)}</div></details>
+     <button class="copyReply" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg>Copiar respuesta</button>
     </article>`
    }).join('')+'</div>'
+  const monthBlock=p=>'<h3 class="resultMonth">'+esc(monthName(p))+' <span class="count">'+groups.get(p).length+'</span></h3>'+cards(p)
+  const historicalCount=past.reduce((n,p)=>n+groups.get(p).length,0)
+  results.innerHTML='<div class="matchHeading"><h2>Beneficios de este mes</h2><small>Cliente <code>'+esc(id)+'</code></small></div>'+
+   (groups.has(current)?monthBlock(current):'<p>No hay beneficios para '+esc(monthName(current))+'.</p>')+
+   (future.length?'<h2 class="resultMonth">Próximos beneficios</h2>'+future.map(monthBlock).join(''):'')+
+   (past.length?'<details class="resultHistory" '+(!groups.has(current)&&!future.length?'open':'')+'><summary>Histórico de beneficios <span class="count">'+historicalCount+'</span></summary>'+past.map(monthBlock).join('')+'</details>':'')
+  results.querySelectorAll('.copyReply').forEach(button=>{
+   const record=data[Number(button.closest('article').dataset.record)]
+   const original=button.innerHTML
+   button.onclick=async()=>{
+    const message=reply(record)
+    try{
+     await navigator.clipboard.writeText(message)
+     button.textContent='Respuesta copiada'
+     setTimeout(()=>{button.innerHTML=original},1800)
+    }catch{
+     show('Copiar respuesta','<p>Seleccioná el texto y copialo manualmente.</p><textarea id="replyText" readonly rows="8"></textarea>')
+     $('replyText').value=message
+     $('replyText').select()
+    }
+   }
+  })
 }
 $('help').onclick=()=>{
  show('¿Cómo consultar un cliente?',`<ol class="helpSteps">
  <li><div><b>Pegá el ID completo del cliente</b>Usá el campo «Consultar por ID de cliente». La búsqueda empieza automáticamente al completar el ID. También podés presionar Buscar o Enter.</div></li>
- <li><div><b>Revisá los desafíos</b>Vas a ver todos los desafíos en los que figura el cliente, sin elegir un mes. Cada tarjeta muestra el estado, el premio y las fechas.</div></li>
+ <li><div><b>Revisá los desafíos</b>Primero aparecen los beneficios del mes actual. Abrí «Histórico de beneficios» para consultar los meses anteriores, del más reciente al más antiguo.</div></li>
  <li><div><b>Consultá las condiciones</b>Tocá el código para ver la ficha o desplegá «Legales y contexto». Si no hay coincidencias, verificá que el ID esté completo.</div></li>
  </ol><button class="primary" id="goSearch">Ir al buscador</button>`)
  $('goSearch').onclick=()=>{finishDialog();$('clientId').focus();$('clientId').select()}
@@ -563,8 +819,14 @@ $('clientId').oninput = () => {
 
 ﻿let remote=false, revision=0, pendingCloud=false
 async function api(path,body={}){
- const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(path):'http://127.0.0.1:3011/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:180000),body:JSON.stringify({...body,adminToken})})
+ const publicRead=['site','catalog','lookup','revision','query-count'].includes(path)
+ if(!publicRead&&!canManage()&&!(path==='admin-login'&&adminRoute()))throw Error('Acceso restringido.')
+ const operation=publicRead&&!canManage()?path:'manage-'+path
+ const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(operation):'http://127.0.0.1:3011/'+operation,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:path==='backup'?310000:180000),keepalive:path==='logout',body:JSON.stringify({...body,adminToken:canManage()?adminToken:''})})
+ if(res.status===503&&path==='admin-login')throw Error('Este acceso todavía no está configurado en el servidor.')
+ if(res.status===403&&adminToken&&path==='revision')leaveAdmin()
  if(res.status===403)throw Error('Acceso restringido. Volvé a ingresar a administración.')
+ if(res.status===507)throw Error((await res.json()).message||'Espacio insuficiente para guardar la lista.')
  if(path==='workbook'&&!res.ok&&res.status!==401){const error=await res.json();throw Error(error.message||'No se pudo completar la importación. Volvé a revisar la URL.')}
  if(res.status===413)throw Error('El archivo supera el límite de carga del servidor. Usá Importar por URL o cargalo en la versión local.')
  if(res.status===401)throw Error('Contraseña incorrecta.')
@@ -577,6 +839,7 @@ function cloudMessage(e){
  return e instanceof TypeError?'No se pudo conectar. Volvé a intentar.':e.message
 }
 function setRemote(snapshot){
+ if(remote&&revision!==snapshot.revision)refreshUsage()
  remote=true;revision=snapshot.revision;data=snapshot.records
  $('appMain').inert=false
  $('modal').close();view(mode)
@@ -584,7 +847,7 @@ function setRemote(snapshot){
 }
 let retryTimer
 function storageBar(){
- const offer=adminToken&&revision===0&&!data.length&&localRecords.length
+ const offer=isPlus()&&revision===0&&!data.length&&localRecords.length
  $('storage').innerHTML=offer?'<button class="plain link" onclick="reviewImport()">Importar copia local ('+localRecords.length+')</button>':''
 }
 async function connectCloud(){
@@ -608,6 +871,8 @@ async function connectCloud(){
  }finally{pendingCloud=false}
 }
 function reviewImport(){
+ if(!isPlus())return
+
  if(!remote||revision!==0||data.length||!localRecords.length)return
  const total=localRecords.reduce((n,d)=>n+d.runs.reduce((m,r)=>m+r.count,0),0)
  show('Importar copia local','<p>Se subirán '+localRecords.length+' desafíos y '+total.toLocaleString('es-AR')+' registros de participantes. La copia en este navegador se conserva.</p><button id="migrate" class="primary">Importar datos</button>')
@@ -623,10 +888,14 @@ function reviewImport(){
  }
 }
 async function pushCloud(next,uploads,ver,removed){
+ if(!isPlus())return
+
  const records=next.map(d=>({...d,uid:d.uid||crypto.randomUUID(),runs:d.runs.map(({key,day,count})=>({key,day,count}))}))
  setRemote(await api('save',{records,revision:ver,uploads,removed}))
 }
 async function saveCloud(next,update,keepOpen=false){
+ if(!canManage())return
+
  if(pendingCloud)return false
  pendingCloud=true
  const msg=$('err')
@@ -645,6 +914,7 @@ async function saveCloud(next,update,keepOpen=false){
   if(needsKey&&!result)throw Error('Operación cancelada. No se guardaron cambios.')
   const response=await api('save',{...payload,password:result||undefined})
   revision=response.revision;data=next
+  refreshUsage()
   render();storageBar()
   if($('matches').textContent)lookupClient(true)
   msg.textContent=''
@@ -670,6 +940,11 @@ let checking=false
 async function syncChanges(){
   if(document.querySelector(".accessBox")||checking||!remote||pendingCloud||document.hidden||$('modal').open)return
   checking=true
+  if(daySeen!==date()){
+    daySeen=date();thisMonth=daySeen.slice(0,7)
+    render()
+    if($('matches').textContent)lookupClient(true)
+  }
   const initial=revision
   try{
     const status=await api('revision')
@@ -677,6 +952,7 @@ async function syncChanges(){
     const snap=await api('catalog')
     if(pendingCloud||$('modal').open||revision!==initial)return
     revision=snap.revision;data=snap.records
+    refreshUsage()
     render();storageBar()
     if($('matches').textContent)lookupClient(true)
   }catch{}finally{checking=false}
@@ -685,7 +961,18 @@ setInterval(syncChanges,30000)
 window.addEventListener('focus',syncChanges)
 $('modal').addEventListener('close',syncChanges)
 
+function spacePreview(space){
+ if(!space)return ''
+ const mb=n=>(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:2})+' MB'
+ return '<div style="margin:16px 0;padding:14px;border-radius:12px;background:'+(space.blocked?'#fff1f1':'#f3f2ff')+'">'+
+   '<b>Carga estimada con margen · '+mb(space.needed)+'</b>'+
+   '<small>Base actual · '+mb(space.used)+' de '+mb(space.limit)+'</small>'+
+   '<small>'+(space.blocked?'Exceso estimado · '+mb(space.used+space.needed-space.limit):'Margen después de importar · '+mb(space.available-space.needed))+'</small>'+
+   (space.blocked?'<p role="alert" class="danger">'+esc(space.message)+'</p>':'')+'</div>'
+}
 async function openBook(){
+ if(!allowed('import'))return
+
  show('Importar · '+monthName(period),`<p>${location.protocol==='https:'?'Cada día':'Al iniciar el servicio y cada hora'} se revisan los enlaces mensuales para crear los desafíos nuevos con sus IDs. Los códigos existentes se omiten, aunque cambien sus listas.</p>
  <form id="bookForm"><label class="wide">URL del libro mensual<input type="url" name="url" required disabled></label>
  <button class="primary wide" disabled>Revisar pestañas</button></form><div id="bookPreview" aria-live="polite"></div>`)
@@ -711,9 +998,11 @@ async function openBook(){
    try{
     const result=await api('workbook',{url,period})
     const switchBook=result.url!==current&&(location.protocol!=='https:'||result.changes>0)
-    out.innerHTML='<div class="bookTable"><table><thead><tr><th>Data</th><th>IDs nuevos</th><th>Estado</th></tr></thead><tbody>'+
+    out.innerHTML=spacePreview(result.space)+'<div class="bookTable"><table><thead><tr><th>Data</th><th>IDs nuevos</th><th>Estado</th></tr></thead><tbody>'+
       result.rows.map(r=>'<tr><td><b>'+esc(r.code)+'</b></td><td>'+(r.count==null?'—':r.count.toLocaleString('es-AR'))+'</td><td style="white-space:normal">'+esc(r.action)+'</td></tr>').join('')+
-      '</tbody></table></div>'+
+      '</tbody></table></div>'
+    if(result.space?.blocked)return
+    out.innerHTML+=
       (switchBook?'<p>El enlace se usará para las próximas revisiones de este mes.</p>':'')+
       (result.changes||switchBook?'<button id="applyBook" class="primary">'+(result.changes?'Crear desafíos nuevos':'Usar este enlace')+'</button>':'<p>No hay desafíos nuevos listos para importar.</p>')
     if($('applyBook'))$('applyBook').onclick=async()=>{
@@ -732,4 +1021,22 @@ async function openBook(){
  }
 }
 $('importBook').onclick=openBook
-boot()
+
+if(!adminRoute()){
+ const benefits=document.createElement('button')
+ benefits.id='benefits'
+ benefits.textContent='Beneficios'
+ benefits.onclick=()=>{location.hash='/beneficios'}
+ $('launch').after(benefits)
+}
+if(['#/beneficios','#/calculadora'].includes(location.hash)){
+ const script=document.createElement('script')
+ script.src='beneficios.js'
+ document.body.append(script)
+}else{
+ if(['#/catalogo','#/lanzamientos'].includes(location.hash)){
+  home=false;mode=location.hash==='#/lanzamientos'
+  history.replaceState(null,'',location.pathname)
+ }
+ boot()
+}

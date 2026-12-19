@@ -5,8 +5,16 @@ function encode(password){
  const salt=crypto.randomBytes(24).toString('hex')
  return JSON.stringify({salt,hash:derive(password,salt).toString('hex')})
 }
-function verify(password){
- const {salt,hash}=JSON.parse(process.env.PPAY_ACCESS_HASH||fs.readFileSync(file,'utf8'))
+function secret(role){
+ if(role!=='admin'&&role!=='plus')throw Object.assign(Error('Rol inválido'),{status:403})
+ const env=role==='plus'?process.env.PPAY_PLUS_HASH:process.env.PPAY_ACCESS_HASH
+ const source=role==='plus'?path.join(path.dirname(file),'plus.json'):file
+ if(env)return env
+ if(process.env.VERCEL||!fs.existsSync(source))throw Object.assign(Error('Acceso sin configurar'),{status:503})
+ return fs.readFileSync(source,'utf8')
+}
+function verify(password,role='admin'){
+ const {salt,hash}=JSON.parse(typeof role==='object'?(role.pass||secret(role.level)):secret(role))
  if(typeof password!=='string'||!password||password.length>256||!crypto.timingSafeEqual(derive(password,salt),Buffer.from(hash,'hex')))throw Object.assign(Error('Clave incorrecta'),{status:401})
 }
 if(require.main===module){
@@ -19,19 +27,4 @@ if(require.main===module){
  verify(value);console.log('OK');process.exit(0)
  }})
 }
-function sign(payload){
- const secret=process.env.PPAY_ACCESS_HASH||fs.readFileSync(file,'utf8')
- return crypto.createHmac('sha256',secret).update('admin:'+payload).digest('hex')
-}
-function login(password){
- verify(password)
- const expires=Date.now()+30*60*1000
- const payload=expires+'.'+crypto.randomBytes(16).toString('hex')
- return {token:payload+'.'+sign(payload)}
-}
-function authorized(token){
- if(typeof token!=='string'||!/^[0-9]{13}[.][a-f0-9]{32}[.][a-f0-9]{64}$/.test(token))return false
- const [exp,nonce,mac]=token.split('.')
- return Number(exp)>Date.now()&&crypto.timingSafeEqual(Buffer.from(mac,'hex'),Buffer.from(sign(exp+'.'+nonce),'hex'))
-}
-module.exports={verify,login,authorized}
+module.exports={verify,encode}

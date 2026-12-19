@@ -1,4 +1,5 @@
 <!doctype html><html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desafíos | Panel de gestión</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f7fc;color:#20223b;font:16px/1.45 "Segoe UI",Arial,sans-serif}header{background:#5a4ff8}main,nav{width:min(1180px,92%);margin:auto}nav,.row,button,.badge,.icon{display:flex;align-items:center;gap:10px}nav{height:80px;gap:36px}strong{font-size:22px;letter-spacing:-.8px}svg{width:20px;height:20px;flex:none}button,input,select,textarea{font:inherit;color:inherit;border:1px solid #dedfea;background:white;border-radius:10px;padding:11px 15px;min-width:0}button{cursor:pointer;font-size:15px;font-weight:600;justify-content:center}button:hover{background:#f2f1ff;color:#4136d6}nav button{background:transparent;border:0;height:100%;border-radius:0;color:white;padding:0 5px;border-bottom:3px solid transparent}nav .on{color:white;border-color:white}nav button:hover{color:white;background:#ffffff18}nav button:focus-visible{outline:2px solid white;outline-offset:-4px}.icon{justify-content:center;width:40px;height:40px;background:#edecff;color:#5a4ff8;border-radius:12px}.primary,.brand{background:#5a4ff8;color:white;border:0}.primary:hover{background:#4136d6;color:white}.brand svg{width:26px;height:26px}main{padding:32px 0}.hero{margin-top:25px;position:relative;overflow:hidden;border-radius:20px;background:linear-gradient(112deg,#e1deff,#efedff);padding:26px 32px}.art{position:absolute;width:21%;height:100%;top:0;right:2%;pointer-events:none}h1,h2,p{margin:0}h1{font-size:34px;letter-spacing:-1.4px;line-height:1.2}p,small{color:#636780}p{margin:8px 0 22px}.primary{padding:13px 19px}.between{justify-content:space-between;flex-wrap:wrap}section{margin-top:24px;background:white;border:1px solid #e4e5ef;border-radius:18px;box-shadow:0 4px 14px #28205805;overflow:hidden}.bar{padding:22px 24px}h2{font-size:23px;letter-spacing:-.5px}.count{background:#efeeff;color:#453ac8;font-size:14px;padding:3px 10px;border-radius:20px}.search{position:relative}.search svg{position:absolute;left:13px;top:12px;color:#787c94}.search input{padding-left:42px;width:275px}input,select,textarea{font-size:15px;width:100%}select{appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23555871' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;width:auto;padding-right:38px}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font-size:15px}th,td{padding:16px 14px;border-block:1px solid #ebecf3}th{background:#f9fafe;color:#62667d;font-size:14px;padding-block:14px;font-weight:600}td:first-child,th:first-child{padding-left:24px}small{display:block;font-size:13px;margin-top:3px}.badge{font-size:14px;font-weight:600;border-radius:30px;background:#f1f2f7;color:#676d82;padding:5px 11px;width:max-content}.Activo{background:#dcf8ee;color:#087957}.Programado{background:#e6efff;color:#305dcc}.plain{background:none;border:none;padding:7px;color:#686e88}.link{color:#5a4ff8}.foot{padding:16px 24px;color:#686d85;font-size:14px}dialog{width:min(640px,95%);border:none;padding:26px;border-radius:18px;color:inherit}dialog::backdrop{background:#16132e66}form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}label{font-size:14px;font-weight:600}label>*{margin-top:6px;font-weight:400}form select,.wide{width:100%;grid-column:1/-1}textarea{resize:vertical}article{padding:14px 0;border-bottom:1px solid #eee}#err{color:#b12846}.empty{text-align:center;padding:50px}.tools{flex-wrap:wrap}button:disabled{opacity:.5}b{font-weight:600}
 @media(max-width:900px){nav{gap:15px}}@media(max-width:670px){nav{height:auto;flex-wrap:wrap;gap:8px;padding-top:4px;justify-content:center}nav .row{width:100%;justify-content:center}nav button{order:3;width:48%;padding:12px 0}main{padding-top:18px}.hero{padding:24px}.art{display:none}h1{font-size:28px}.bar{padding:16px}.search,.search input{width:100%}form{display:flex;flex-direction:column}dialog{padding:18px}}
@@ -37,9 +38,9 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1}footer{disp
 .matchHeading small,.matchTop small{font-size:13px;color:#626984;margin:0}
 .matchHeading code{font-size:13px;letter-spacing:-.2px;color:#404965}
 .matchCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:18px;margin-top:16px}
-#matches .matchCards article{display:grid;grid-template-rows:auto auto 1fr auto auto;row-gap:0;border:1px solid #dedff0;padding:20px 20px 0;border-radius:18px;background:white;min-width:0;box-shadow:0 4px 14px #22215f08}
+#matches .matchCards article{display:grid;grid-template-rows:auto auto 1fr auto auto auto;row-gap:0;border:1px solid #dedff0;padding:20px 20px 0;border-radius:18px;background:white;min-width:0;box-shadow:0 4px 14px #22215f08}
 @supports(grid-template-rows:subgrid){
- #matches .matchCards article{grid-row:span 5;grid-template-rows:subgrid}
+ #matches .matchCards article{grid-row:span 6;grid-template-rows:subgrid}
  #matches .matchCards:has(details[open]) article:not(:has(details[open])){align-self:start}
 }
 .matchHeading small{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -102,6 +103,86 @@ nav #help{margin-left:auto;flex:none;border:1px solid #ffffff70;border-radius:24
 #loginLink{display:inline-flex;align-items:center;gap:5px;padding:7px 9px;border-radius:8px;color:#636780;font-size:13px;text-decoration:none}
 #loginLink svg{width:14px;height:14px}
 #loginLink:hover,#loginLink:focus-visible{color:#5146ca;background:#f1f0ff}
+nav #theme{border:1px solid #ffffff65;border-radius:50%;width:40px;height:40px;flex:none;margin-left:-20px}
+nav #theme svg{display:block}
+
+.matchCards .copyReply{width:100%;padding:10px;margin:0 0 16px;background:#f1efff;border:0;color:#483dde;font-size:14px}
+.copyReply:hover{background:#e4e0ff}.copyReply svg{width:17px;height:17px}
+.matchDates dd span{display:block;text-align:right;font-size:12px;color:#087957}
+.matchDates dd .soon{color:#a34b09}
+:root.dark{color-scheme:dark;--panel:#1c2032;--soft:#262b42;--line:#373e59;--text:#f2f3ff;--muted:#b9c0da;--accent:#b2aaff}
+.dark body{background:#111421;color:var(--text)}
+.dark header{background:#392fa6}
+.dark :is(section,footer,dialog,input,select,textarea),.dark main button:not(.plain,.primary,.destructive,.currentMonth,.copyReply,.openDetail),.dark dialog button:not(.plain,.primary,.destructive),.dark #matches:not(:empty),.dark #matches .matchCards article,.dark #err:not(:empty){background-color:var(--panel);color:var(--text);border-color:var(--line)}
+.dark #matches:not(:empty):has(.matchCards),.dark nav button:not(.on),.dark nav button.on{background:transparent}
+.dark nav button.on{border-color:white}
+.dark .helpSteps li:before,.dark #grid tbody tr:hover,.dark :is(.hero,.matchPrize,.info,.matchFlag,.count,th,.copyReply,.badge){background:var(--soft);color:var(--accent)}
+.dark :is(.monthTile b,.matchPrize strong,.rewardStats b,.matchDates dd,.openDetail,.matchCards h3){color:var(--text)}
+.dark :is(small,p,dt,.monthDetails,.matchHeading code,.rewardStats,.foot,.plain,#queries,#loginLink,.clientField svg,.matchDates dt){color:var(--muted)}
+.dark :is(.link,summary,.rewardLabel,.monthTile svg,.copyReply,.matchCards .openDetail){color:var(--accent)}
+.dark :is(.Activo,.matchDates dd span){color:#63e4b9}
+.dark .matchDates dd .soon{color:#ffbf82}
+.dark :is(.danger,#err,.accessBox .danger){color:#ffa1b0}
+.dark :is(td,th,article,.matchCards details,.detailBottom,#clientId){border-color:var(--line)}
+.dark main button.monthTile:not(.currentMonth):hover,.dark :is(button:hover,.monthTile:hover,#loginLink:hover){background:#393568;color:white}
+.dark .currentMonth .monthDetails{color:white}
+.dark footer img{filter:brightness(0) invert(1)}
+.dark #bookPreview div[style]{color:#252540}
+.dark #bookPreview div[style] small{color:#555977}
+.dark #bookPreview div[style] .danger{color:#a61732}
+@media(max-width:940px){nav #theme{margin-left:0}}
+@media(max-width:670px){
+ nav #theme{order:2;width:36px;height:36px}
+
+ .ppayLogo{width:150px}.ppayLogo img{width:170px;height:170px}
+}
+nav:has(#benefits){gap:clamp(10px,2vw,28px)}
+nav:has(#benefits) #theme{margin-left:0}
+#guide{--ink:#252646;--violet:#5145dc;--edge:#e2e4f1;--paper:white}
+.dark #guide{--ink:#f0efff;--violet:#b9b4ff;--edge:#383e58;--paper:#1c2032}
+#guide section{margin:0;padding:26px}
+#guide p{margin:10px 0 0;line-height:1.6}
+.guideTabs{display:flex;gap:22px;border-bottom:1px solid var(--edge);margin:18px 0 26px;overflow:auto}
+#guide a{color:var(--ink);text-decoration:none}
+.guideTabs a{padding:12px 2px;white-space:nowrap;font-weight:600;border-bottom:3px solid transparent}
+#guide a:hover,#guide a[aria-current]{color:var(--violet);border-color:var(--violet)}
+.guideIntro{padding:24px 26px;background:linear-gradient(110deg,#e4e1ff,#efefff);border-radius:18px}
+.dark .guideIntro,.dark #guide .estimate{background:#252643}
+.kinds,.guideTools,.guideColumns{display:grid;gap:18px;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0 28px}
+.kinds h3{font-size:21px}.kinds small{color:var(--violet);font-weight:600}
+.guideTools{grid-template-columns:1fr}.guideColumns{grid-template-columns:repeat(2,minmax(0,1fr))}
+.guideTools a{display:flex;gap:14px;align-items:center;border-radius:16px;border:1px solid var(--edge);padding:22px;background:var(--paper)}
+.guideTools a span:last-child{margin-left:auto;font-size:25px;color:var(--violet)}
+#guide .icon{flex:none}
+.guideColumns label{display:block;margin-top:17px}
+.guideColumns label.row{display:flex}
+.guideColumns input[type=checkbox]{width:auto;accent-color:#5a4ff8;margin:0}
+.guideColumns input:disabled{opacity:.48}
+.guideColumns select{width:100%}
+#guide .estimate{display:flex;flex-direction:column;justify-content:center;background:linear-gradient(130deg,#eeedff,#fafaff);padding:32px}
+.estimate strong{font-size:clamp(30px,4vw,48px);letter-spacing:-1.4px;color:var(--violet);overflow-wrap:anywhere}
+.estimate small{font-size:16px;font-weight:600}
+.estimate progress{width:100%;accent-color:#5a4ff8;margin:12px 0}
+.breakdown{border-top:1px solid var(--edge);padding-top:16px;margin:18px 0 8px}
+.breakdown div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:5px 0}
+#example,#copyEstimate{margin-top:18px}
+.tableWrap{overflow:auto;margin-top:18px}
+.selectedLevel{background:#efedff;color:#453ac8}
+.dark .selectedLevel{background:#373461;color:#f0edff}
+#guide .notice{font-size:13px;margin-top:20px}
+@media(max-width:1000px){nav:has(#benefits){height:auto;flex-wrap:wrap;gap:8px;min-height:74px}nav:has(#benefits) button{min-height:42px}}
+@media(max-width:820px){.kinds,.guideColumns,.guideTools{grid-template-columns:1fr;gap:12px}#guide section,#guide .estimate,.guideTools a{padding:18px}.guideTabs{gap:14px;font-size:14px}}
+@media(max-width:670px){nav:has(#benefits) button:not(#help,#theme,#adminExit){flex:1 0 40%;padding:4px 0}}
+dialog.reportDialog{width:min(1260px,97vw);padding:20px}
+.reportActions{margin:12px 0}
+#reportFrame{border:0;border-radius:14px;width:100%;height:72vh;display:block}
+.resultMonth{display:flex;align-items:center;gap:10px;margin:20px 0 0;font-size:17px}
+.resultHistory{border:1px solid var(--line,#dedff0);background:var(--panel,white);border-radius:16px;padding:0 20px;margin-top:22px}
+.resultHistory[open]{padding-bottom:20px}
+.resultHistory>summary{padding:18px 0;cursor:pointer;font-weight:650}
+.resultHistory>summary::marker{color:#746bff}
+.resultHistory>summary .count{margin-left:8px}
+.resultHistory[open]>summary{border-bottom:1px solid var(--line,#dedff0)}
 </style>
 <body><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button><button id="help" type="button" aria-haspopup="dialog"><span aria-hidden="true">?</span>Ayuda</button></nav></header>
 <main id="appMain" inert>
@@ -120,6 +201,6 @@ nav #help{margin-left:auto;flex:none;border:1px solid #ffffff70;border-radius:24
 </form></div>
 <div id="matches" role="status" aria-live="polite"></div>
 <section id="calendar"><div class="row between bar"><h2>Desafíos por mes</h2><div class="row yearTools"><button class="plain link" id="today">Mes actual</button><button id="prevYear" aria-label="Año anterior">‹</button><b id="year"></b><button id="nextYear" aria-label="Año siguiente">›</button></div></div><div id="months"></div></section>
-<section id="records" hidden><div class="bar row between"><div class="row"><h2 id="heading"></h2><b class="count" id="count"></b></div><div class="row tools"><div class="search" id="searchbox"><input type="search" id="query" placeholder="Nombre, ID o código" aria-label="Buscar"></div><select id="filter" aria-label="Estado"><option value="">Todos los estados</option><option>Activo</option><option>Programado</option><option>Finalizado</option></select></div></div><div style="overflow:auto"><table id="grid"></table></div><div class="row between foot" id="foot"></div></section><div id="storage" class="row" style="margin-top:14px;justify-content:flex-end;flex-wrap:wrap;font-size:14px"></div></main><footer><span>Hecho por Emanuel Aguirre</span><img src="TPlogo2025.svg" width="32" height="32" alt="TP"><span>· 2026</span><span id="queries" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span id="queryCount"></span></span><a id="loginLink" href="#/admin" aria-label="Ingresar a la administraci&oacute;n"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg>Ingresar</a></footer>
+<section id="records" hidden><div class="bar row between"><div class="row"><h2 id="heading"></h2><b class="count" id="count"></b></div><div class="row tools"><div class="search" id="searchbox"><input type="search" id="query" placeholder="Nombre, ID o código" aria-label="Buscar"></div><select id="filter" aria-label="Estado"><option value="">Todos los estados</option><option>Activo</option><option>Programado</option><option>Finalizado</option></select></div></div><div style="overflow:auto"><table id="grid"></table></div><div class="row between foot" id="foot"></div></section><div id="storage" class="row" style="margin-top:14px;justify-content:flex-end;flex-wrap:wrap;font-size:14px"></div></main><footer><span>Hecho por Emanuel Aguirre</span><img src="TPlogo2025.svg" width="32" height="32" alt="TP"><span>· 2026</span><span id="queries" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span id="queryCount"></span></span><a id="loginLink" href="/#/admin" aria-label="Ingresar a la administraci&oacute;n"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg>Ingresar</a></footer>
 <dialog id="modal"><div class="row between"><h2 id="caption"></h2><button class="plain" id="closeBtn" aria-label="Cerrar">✕</button></div><div id="body"></div><div id="err" role="status"></div></dialog>
-<script src="app.js"></script></body></html>
+<link rel="stylesheet" href="panel.css"><script src="panel.js"></script><script src="informe.js"></script><script src="app.js"></script></body></html>

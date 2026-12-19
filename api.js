@@ -1,7 +1,9 @@
 ﻿const http=require('node:http')
 const pool=require('./db')
+const space=require('./espacio')
 const access=require('./access')
-const origin='http://localhost:3000'
+const panel=require('./panel')
+const localOrigins=new Set(['http://localhost:3000','http://127.0.0.1:3000'])
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const check=(ok,code=400)=>{if(!ok)throw Object.assign(Error('Solicitud inválida'),{status:code})}
 const blocks=require('./bloques')
@@ -11,14 +13,17 @@ async function catalog(c){
 
   return {revision,records:rows.map(({clave,datos,runs})=>({...datos,uid:clave,runs}))}
 }
-async function persist(c,{revision,records,uploads={},removed=[],delta=false,password,newOnly=false}){
+async function persist(c,{revision,records,uploads={},removed=[],delta=false,password,newOnly=false},role){
   check(Array.isArray(records)&&Number.isInteger(revision)&&Array.isArray(removed))
   if(newOnly)check(delta&&!removed.length&&Object.keys(uploads).length>0)
   check(delta||revision===0,409)
-  if(removed.length)access.verify(password)
+  if(removed.length)access.verify(password,role)
   check(records.every(d=>Array.isArray(d.runs)&&d.runs.length<=1),423)
   const ver=await c.query('update desafios_ppay.control set revision=revision+1 where id=1 and revision=$1 returning revision',[revision])
   check(ver.rowCount===1,409)
+  const uploading=Object.keys(uploads).length>0
+  // El control de revisión serializa los guardados concurrentes.
+  if(uploading)await space.guard(c,space.estimate(records,uploads))
   const prior=new Map()
   if(!delta||Object.keys(uploads).length){
     const before=await catalog(c)
@@ -59,16 +64,17 @@ async function persist(c,{revision,records,uploads={},removed=[],delta=false,pas
       if(old[pos]?.key===r.key)continue
       const chunks=uploads[r.key]
       check(Array.isArray(chunks)&&chunks.length>0)
-      if(old.length||prior.get(uid)?.hadList)access.verify(password)
+      if(old.length||prior.get(uid)?.hadList)access.verify(password,role)
       if(old.length)await c.query('delete from desafios_ppay.lanzamientos where desafio=$1',[uid])
       await c.query('insert into desafios_ppay.lanzamientos values($1,$2,$3,$4,$5)',[r.key,uid,r.day||null,r.count,pos])
       await blocks.save(c,r.key,chunks,r.count)
     }
   }
+  if(uploading)await space.guard(c,0)
   return delta?ver.rows[0]:catalog(c)
 }
-async function removeId(c,{uid,id,revision,password}){
-  access.verify(password)
+async function removeId(c,{uid,id,revision,password},role){
+  access.verify(password,role)
   check(uuid.test(uid)&&typeof id==='string'&&id.trim()&&Number.isInteger(revision))
   const ver=await c.query('update desafios_ppay.control set revision=revision+1 where id=1 and revision=$1 returning revision',[revision])
   check(ver.rowCount===1,409)
@@ -79,19 +85,30 @@ async function removeId(c,{uid,id,revision,password}){
   await c.query("update desafios_ppay.desafios set datos=datos || jsonb_build_object('hadList',true) where clave=$1",[uid])
   return catalog(c)
 }
-async function execute(path,body){
+async function removeMonth(c,{period,revision,password,expected},role){
+ access.verify(password,role)
+ check(typeof period==='string'&&/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(period))
+ check(Number.isInteger(revision)&&Number.isInteger(expected)&&expected>0)
+ const lock=await c.query('update desafios_ppay.control set revision=revision+1 where id=1 and revision=$1',[revision])
+ check(lock.rowCount===1,409)
+ const removed=await c.query("delete from desafios_ppay.desafios where coalesce(nullif(datos->>'period',''),left(datos->>'start',7))=$1",[period])
+ check(removed.rowCount===expected,409)
+ return catalog(c)
+}
+async function execute(path,body,role){
  if(path==='/book-source')return {url:await require('./importar').source(body.period)}
 
- if(path==='/workbook')return require('./importar').processBook(body)
- if(path==='/verify'){access.verify(body.password);return {ok:true}}
+ if(path==='/workbook')return require('./importar').processBook(body,role)
+ if(path==='/verify'){access.verify(body.password,role);return {ok:true}}
  const c=await pool.connect()
  try{
   if(path==='/revision')return (await c.query('select revision from desafios_ppay.control where id=1')).rows[0]
-  await c.query((path==='/save'||path==='/remove-id'?'begin':'begin isolation level repeatable read read only')+"; set local statement_timeout='45s'; set local lock_timeout='5s'")
+  await c.query((['/save','/remove-id','/remove-month'].includes(path)?'begin':'begin isolation level repeatable read read only')+"; set local statement_timeout='45s'; set local lock_timeout='5s'")
   let result
   if(path==='/catalog')result=await catalog(c)
-  else if(path==='/save')result=await persist(c,body)
-  else if(path==='/remove-id')result=await removeId(c,body)
+  else if(path==='/save')result=await persist(c,body,role)
+  else if(path==='/remove-id')result=await removeId(c,body,role)
+  else if(path==='/remove-month')result=await removeMonth(c,body,role)
   else if(path==='/lookup'){
    check(typeof body.id==='string')
    result=await blocks.lookup(c,body.id.trim())
@@ -103,6 +120,12 @@ async function execute(path,body){
    result=[]
    for(let i=0;i<ids.length;i+=1000)result.push(ids.slice(i,i+1000).join('\n'))
   }else check(false,404)
+  if(path==='/save'){
+   const action=body.newOnly?'Importación':body.removed?.length?'Desafío eliminado':Object.keys(body.uploads||{}).length?'Lista actualizada':'Desafío guardado'
+   await panel.audit(c,role,action,body.records.map(d=>d.code).join(', ')||body.removed.join(', '))
+  }
+  if(path==='/remove-month')await panel.audit(c,role,'Mes eliminado',body.period)
+  if(path==='/remove-id')await panel.audit(c,role,'ID eliminado','Desafío '+body.uid)
   await c.query('commit')
   return result
  }catch(e){await c.query('rollback').catch(()=>{});throw e}finally{c.release()}
@@ -110,26 +133,55 @@ async function execute(path,body){
 // Las revisiones programadas usan execute internamente. Las peticiones HTTP pasan por request.
 async function request(path,body){
  check(body&&typeof body==='object'&&!Array.isArray(body))
+ const management=path.startsWith('/manage-')
+ let role
+ if(management){
+  path='/'+path.slice('/manage-'.length)
+  if(path==='/admin-login')return panel.login(body)
+  role=await panel.session(body.adminToken)
+  panel.permit(role,path,body)
+  if(path==='/logout'){
+   await pool.query('delete from ppay_panel.sessions where id=$1',[role.id])
+   return {ok:true}
+  }
+  if(path==='/dashboard')return panel.dashboard(role)
+  if(path==='/panel-change')return panel.change(role,body)
+ }else{
+  check(['/catalog','/revision','/lookup','/query-count','/site'].includes(path),403)
+  const {notice,maintenance,accent}=await panel.config()
+  if(path==='/site')return {notice,maintenance,accent}
+  check(!maintenance,503)
+ }
  if(path==='/query-count'){
   return (await pool.query("select case when is_called then last_value else 0 end as total from desafios_ppay.consultas")).rows[0]
  }
- if(path==='/admin-login')return access.login(body.password)
- const admin=access.authorized(body.adminToken)
- if(!admin)check(['/catalog','/revision','/lookup'].includes(path),403)
+
+ if(path==='/stats')return require('./estadisticas').summary(pool)
+ if(path==='/storage')return space.summary(pool)
+ if(path==='/backup-status')return require('./respaldo').status()
+ if(path==='/backup'){
+  access.verify(body.password,role)
+  const result=await require('./respaldo').create(pool)
+  await panel.audit(pool,role,'Respaldo creado',result.id)
+  return result
+ }
  if(path==='/lookup')check(typeof body.id==='string'&&body.id.trim().length>0&&body.id.length<=512)
- const result=await execute(path,body)
+ const result=await execute(path,body,role)
  if(path==='/lookup'&&body.refresh!==true){
+  await panel.metric(result).catch(e=>console.warn('Métricas',e.code))
   let total
   try{total=(await pool.query("select nextval('desafios_ppay.consultas') as total")).rows[0].total}
   catch(e){console.warn('Contador no disponible',e.code)}
   if(body.withTotal)return {keys:result,total}
  }
- if(!admin&&path==='/catalog')for(const d of result.records)delete d.sourceUrl
+ if(!management&&path==='/catalog')for(const d of result.records)delete d.sourceUrl
  return result
 }
 function start(){
  const api=http.createServer(async(req,res)=>{
-  if(req.headers.host!=='127.0.0.1:3011'||req.headers.origin!==origin)return res.writeHead(403).end()
+  const origin=req.headers.origin
+  if(req.headers.host!=='127.0.0.1:3011'||!localOrigins.has(origin))return res.writeHead(403).end()
+  res.setHeader('Vary','Origin')
   res.setHeader('Access-Control-Allow-Origin',origin)
   res.setHeader('Access-Control-Allow-Headers','Content-Type, X-Desafios')
   res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS')

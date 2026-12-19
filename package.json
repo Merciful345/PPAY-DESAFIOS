@@ -1,1 +1,13 @@
-{"name":"desafios-ppay","private":true,"scripts":{"start":"node server.js","dev":"node server.js"},"dependencies":{"entities":"^6.0.1","pg":"^8.23.1"}}
+{
+  "name": "desafios-ppay",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "clave:plus": "powershell.exe -NoProfile -NonInteractive -Command \"$s=Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'DesafiosPPay/plus.dpapi') -ErrorAction Stop | ConvertTo-SecureString; Set-Clipboard -Value ([System.Net.NetworkCredential]::new('',$s).Password) -ErrorAction Stop; Write-Host 'Clave de Admin+ copiada al portapapeles.'\""
+  },
+  "dependencies": {
+    "entities": "^6.0.1",
+    "pg": "^8.23.1"
+  }
+}
