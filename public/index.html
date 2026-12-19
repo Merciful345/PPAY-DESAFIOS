@@ -35,9 +35,14 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1}footer{disp
 .matchHeading,.matchDates div,.matchCards summary{justify-content:space-between}
 .matchHeading,.matchDates div,.rewardStats{flex-wrap:wrap}
 .matchHeading small,.matchTop small{font-size:13px;color:#626984;margin:0}
-.matchHeading code{font-size:12px;color:#404965}
-.matchCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:18px;margin-top:16px;align-items:start}
-#matches .matchCards article{border:1px solid #e1e3f0;padding:20px 22px 0;border-radius:18px;background:white;min-width:0;box-shadow:0 3px 12px #22215f06}
+.matchHeading code{font-size:13px;letter-spacing:-.2px;color:#404965}
+.matchCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:18px;margin-top:16px}
+#matches .matchCards article{display:grid;grid-template-rows:auto auto 1fr auto auto;row-gap:0;border:1px solid #dedff0;padding:20px 20px 0;border-radius:18px;background:white;min-width:0;box-shadow:0 4px 14px #22215f08}
+@supports(grid-template-rows:subgrid){
+ #matches .matchCards article{grid-row:span 5;grid-template-rows:subgrid}
+ #matches .matchCards:has(details[open]) article:not(:has(details[open])){align-self:start}
+}
+.matchHeading small{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .matchTop{gap:12px}
 .matchFlag{display:grid;place-items:center;width:42px;height:42px;flex:none;background:#eeedff;color:#5a4ff8;border-radius:13px}
 .matchFlag svg{width:22px;height:22px}
@@ -45,18 +50,20 @@ body{min-height:100vh;display:flex;flex-direction:column}main{flex:1}footer{disp
 .matchCards .openDetail:hover{color:#5145e4}
 .matchTop .badge{margin-left:auto;font-size:12px;gap:6px;flex:none}
 .matchTop .badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.matchCards h3{margin:18px 0 14px;font-size:17px;line-height:1.4;letter-spacing:-.25px;white-space:pre-line}
-.matchPrize{background:linear-gradient(110deg,#eeedff,#f7f6ff);border-radius:12px;padding:14px 16px;color:#383084}
+.matchCards h3{margin:18px 0 14px;font-size:18px;line-height:1.36;letter-spacing:-.3px;white-space:pre-line;text-wrap:pretty}
+.matchPrize{display:flex;flex-direction:column;align-items:flex-start;background:linear-gradient(115deg,#eeedff,#f6f5ff);border-radius:13px;padding:15px 16px;color:#383084}
 .rewardLabel{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#574aca;gap:6px}
 .rewardLabel svg,.matchDates svg{height:16px;width:16px}
-.matchPrize strong{display:block;margin-top:6px;font-size:15px;line-height:1.4}
-.rewardStats{font-size:14px;color:#58577a;margin-top:9px;gap:8px 20px}
+.matchPrize strong{display:block;margin:6px 0 0;font-size:16px;line-height:1.4;flex:1;color:#302880;text-wrap:pretty}
+.rewardStats{font-size:14px;color:#58577a;margin-top:12px;gap:8px 16px;width:100%}
+.rewardStats span{display:flex;align-items:baseline;gap:3px}
+.rewardStats span+span{border-left:1px solid #d4d1f6;padding-left:16px}
 .rewardStats:empty{display:none}
-.rewardStats b{color:#28254f;margin-left:3px}
+.rewardStats b{color:#4539ba;margin-left:3px;font-size:17px;font-variant-numeric:tabular-nums}
 .matchDates{display:grid;gap:9px;margin:17px 0;font-size:14px;font-variant-numeric:tabular-nums}
 .matchDates dt{color:#626883;font-weight:500;font-size:14px;text-transform:none;letter-spacing:normal}
 .matchDates dd{margin:0;font-size:14px;font-weight:600;color:#303653}
-.matchCards details{border-top:1px solid #ececf5}
+.matchCards details{border-top:1px solid #ececf5;align-self:start}
 .matchCards summary{list-style:none;font-weight:600;font-size:14px;padding:15px 0}
 .matchCards summary::-webkit-details-marker{display:none}
 .matchCards summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:5px}

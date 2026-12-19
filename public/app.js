@@ -490,6 +490,20 @@ async function clientMatches(records,id,refresh){
   const found=new Set(Array.isArray(response)?response:response.keys)
   return records.flatMap(d=>d.runs.filter(r=>found.has(r.key)).map(r=>({d,r})))
 }
+function matchMoney(text){
+ return String(text).replace(/\$\s*(\d{4,})(?![\d,kK]|\.\d)/g,(_,digits)=>'$'+Number(digits).toLocaleString('es-AR'))
+}
+function matchReward(d){
+ const prize=matchMoney(d.prize)
+ const suffix=prize.match(/\s*\(tope\s*:?\s*\$\s*([\d.]+)\)\s*$/i)
+ return suffix&&Number(suffix[1].replaceAll('.',''))===Number(d.cap)&&d.cap!==''?prize.slice(0,suffix.index):prize
+}
+function matchPeriod(start,end){
+ if(!start||!end)return 'N/A'
+ const short=s=>s.slice(8,10)+' '+months[Number(s.slice(5,7))-1].slice(0,3).toLowerCase()
+ const first=start.slice(0,7)===end.slice(0,7)?start.slice(8,10):short(start)
+ return first+(start.slice(0,4)===end.slice(0,4)?'':' '+start.slice(0,4))+' al '+short(end)+' '+end.slice(0,4)
+}
 let sequence=0
 async function lookupClient(refresh=false) {
   const token=++sequence
@@ -517,15 +531,15 @@ async function lookupClient(refresh=false) {
        <small>${monthName(periodOf(d))}${d.id?' · CRM '+esc(d.id):''}</small></div>
       <span class="badge ${state}">${state}</span>
      </div>
-     <h3>${esc(d.name)}</h3>
+     <h3>${esc(matchMoney(d.name))}</h3>
      <div class="matchPrize">
       <div class="rewardLabel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 21V8C1 8 7-3 12 8c5-11 11 0 0 0"/></svg>Premio</div>
-      <strong>${esc(d.prize)}</strong>
+      <strong>${esc(matchReward(d))}</strong>
       <div class="rewardStats">${amount(d)==='N/A'?'':'<span>Tope <b>'+amount(d)+'</b></span>'}${percent(d)==='N/A'?'':'<span>Promo <b>'+percent(d)+'</b></span>'}</div>
      </div>
      <dl class="matchDates">
-      <div><dt>${icon('cal')}Desafío</dt><dd>${fmt(d.start)} al ${fmt(d.end)}</dd></div>
-      <div><dt>${icon('cal')}Premio</dt><dd>${d.from&&d.until?fmt(d.from)+' al '+fmt(d.until):'N/A'}</dd></div>
+      <div><dt>${icon('cal')}Desafío</dt><dd>${matchPeriod(d.start,d.end)}</dd></div>
+      <div><dt>${icon('cal')}Premio</dt><dd>${matchPeriod(d.from,d.until)}</dd></div>
      </dl>
      <details><summary>Legales y contexto</summary><div class="fullText">${esc(d.legal)}</div></details>
     </article>`
