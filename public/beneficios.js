@@ -11,7 +11,7 @@
  $('home').onclick=()=>{location.hash=''}
  $('catalog').onclick=()=>{location.hash='/catalogo'}
  $('launch').onclick=()=>{location.hash='/lanzamientos'}
- $('help').onclick=()=>show('Cómo usar Beneficios','<p>Usá el importe elegible y el tope restante del período.</p><p>Los valores de ejemplo se pueden editar. Verificá las condiciones vigentes antes de responder. Los cálculos se hacen en esta pestaña y no consultan datos de clientes.</p>')
+ $('help').onclick=()=>show('Cómo usar Beneficios','<p>Usá el importe elegible y el tope restante del período.</p><p>Verificá las condiciones vigentes antes de responder. Los cálculos se hacen en esta pestaña y no consultan datos de clientes.</p>')
  document.title='Beneficios · Personal Pay'
  const overview=`
  <div class="guideIntro">
@@ -37,7 +37,6 @@
  ${field('limit','Tope del período ($)','Ingresá un importe o elegí sin tope')}
  <label class="row"><input type="checkbox" id="unlimited">Sin tope</label>
  ${field('used','Reintegros ya consumidos del mismo tope ($)','0')}
- <button class="plain link" id="example">Probar con un ejemplo</button>
  </section>
  <section class="estimate" id="result" aria-live="polite"></section>
  </div>`
@@ -78,10 +77,6 @@
    try{await navigator.clipboard.writeText(message);button.textContent='Respuesta copiada'}
    catch{const range=document.createRange();range.selectNodeContents(result.querySelector('p'));window.getSelection().removeAllRanges();window.getSelection().addRange(range);button.textContent='Texto seleccionado · Ctrl + C'}
   }
- }
- $('example').onclick=()=>{
-  $('unlimited').checked=false;$('purchase').value='50.000';$('rate').value='20';$('limit').value='7.500';$('used').value='2.000'
-  drawRefund()
  }
  root.addEventListener('input',drawRefund)
  drawRefund()
