@@ -64,8 +64,8 @@ async function persist(c,{revision,records,uploads={},removed=[],delta=false,pas
       if(old[pos]?.key===r.key)continue
       const chunks=uploads[r.key]
       check(Array.isArray(chunks)&&chunks.length>0)
-      if(old.length||prior.get(uid)?.hadList)check(role?.level==='plus'||role?.permissions?.includes('ids'),403)
-      if(old.length)await c.query('delete from desafios_ppay.lanzamientos where desafio=$1',[uid])
+      // Las listas existentes solo admiten altas por append-ids o bajas individuales.
+      check(!old.length,409)
       await c.query('insert into desafios_ppay.lanzamientos values($1,$2,$3,$4,$5)',[r.key,uid,r.day||null,r.count,pos])
       await blocks.save(c,r.key,chunks,r.count)
     }
@@ -140,6 +140,7 @@ async function request(path,body){
   if(path==='/admin-login')return panel.login(body)
   role=await panel.session(body.adminToken)
   panel.permit(role,path,body)
+  if(path==='/upload-part'||path==='/append-ids')return require('./cargas')(pool,role,path,body)
   if(path==='/logout'){
    await pool.query('delete from ppay_panel.sessions where id=$1',[role.id])
    return {ok:true}

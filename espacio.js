@@ -1,5 +1,5 @@
 // Presupuesto preventivo de la aplicación, en MB decimales.
-const limit=400_000_000
+const limit=1_000_000_000
 function estimate(records,uploads){
  let bytes=Buffer.byteLength(JSON.stringify(records))*2
  for(const d of records)for(const run of d.runs){

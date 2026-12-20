@@ -55,6 +55,7 @@ async function session(token){
 function permit(user,path,body){
  if(user.level==='plus')return
  const can=k=>user.permissions.includes(k)
+ if(path==='/upload-part'||path==='/append-ids')return requireValue(can('edit')&&can('ids'),403)
  if(['/catalog','/revision','/lookup','/query-count','/verify','/logout'].includes(path))return
  if(path==='/save'){
   requireValue(body.delta===true&&Array.isArray(body.records)&&body.records.length<=1&&Array.isArray(body.removed),403)

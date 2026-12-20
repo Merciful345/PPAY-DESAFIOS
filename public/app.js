@@ -242,14 +242,15 @@ function importer(){
         if(!v)continue
         if(first&&/^(id|user_id|id_usuario|participant_id|client[ _-]?id|id[ _-]?cliente)$/i.test(v)){first=false;continue}
         first=false
-        if(!/^[-a-zA-Z0-9_.:@]+$/.test(v))throw Error('Revisá la fila '+line+'. Usá una columna con un ID por línea.')
+        if(!/^[-a-zA-Z0-9_.:@]{1,512}$/.test(v))throw Error('Revisá la fila '+line+'. Usá una columna con un ID por línea.')
         ids.push(v)
       }
-      if(!ids.length&&!data.remove)throw Error('No hay IDs para importar.')
-      let all=old.flatMap(c=>c.split('\n'))
-      if(data.remove)all.splice(data.remove.start,data.remove.size)
+      if(!ids.length)throw Error('No hay IDs para importar.')
+      const all=old.flatMap(c=>c.split('\n'))
       const result=pack(all.concat(ids))
       if(!result.count)throw Error('El lanzamiento necesita al menos un ID.')
+      const existing=new Set(all.map(canonical))
+      result.additions=pack(ids.filter(id=>!existing.has(canonical(id)))).chunks
       self.postMessage(result)
     }catch(e){self.postMessage({error:e.message})}
   }
@@ -547,15 +548,15 @@ function run(i=-1,j=-1){
 if(i<0&&!data.some(x=>periodOf(x)===period))return show('Nuevo lanzamiento','<p>Primero necesitás un desafío.</p><button class="primary" onclick="edit()">Nuevo desafío</button>')
 if(i>=0&&data[i].runs.length)j=0
 let r=data[i]?.runs[j]
-show(r?'Modificar lista de IDs':'Cargar IDs',`<form id="form"><label class="wide">Desafío<select id="pick" required ${r?'disabled':''}><option value="" disabled ${i<0?"selected":""}>Seleccioná un desafío</option>${data.map((d,n)=>periodOf(d)!==(i<0?period:periodOf(data[i]))?'':'<option value="'+n+'" '+(i===n?'selected':'')+'>'+esc(d.code)+' · '+esc(d.name)+'</option>').join('')}</select></label><small class="wide" id="range"></small><label class="wide">Cómo cargar los IDs<select id="operation"><option value="append">Agregar a la lista</option><option value="replace">Reemplazar la lista completa</option></select></label>
+show(r?'Modificar lista de IDs':'Cargar IDs',`<form id="form"><label class="wide">Desafío<select id="pick" required ${r?'disabled':''}><option value="" disabled ${i<0?"selected":""}>Seleccioná un desafío</option>${data.map((d,n)=>periodOf(d)!==(i<0?period:periodOf(data[i]))?'':'<option value="'+n+'" '+(i===n?'selected':'')+'>'+esc(d.code)+' · '+esc(d.name)+'</option>').join('')}</select></label><small class="wide" id="range"></small>
 <label class="wide">Archivo CSV o TXT<input type="file" id="file" accept=".csv,.txt"></label>
 <label class="wide">O pegá la columna client_id<textarea rows="3" id="ids" spellcheck="false" placeholder="Pegá acá los IDs, uno por línea"></textarea></label>
 <div class="wide"><button type="button" id="applyIds">Procesar IDs escritos</button><small>Al pegar o elegir un archivo, la carga empieza automáticamente. Los IDs válidos se guardan automáticamente.</small></div>
-<div class="wide"><b id="summary" role="status"></b><div id="preview" hidden>
+<div class="wide"><b id="summary" role="status"></b><button type="button" id="retryList" hidden>Reintentar carga</button><div id="preview" hidden>
 <div class="row between"><button type="button" id="prevPage">Anterior</button><span id="pageNum"></span><button type="button" id="nextPage">Siguiente</button></div>
-<textarea id="pageIds" aria-label="IDs de esta página" rows="5" spellcheck="false" wrap="off"></textarea>
-<button type="button" id="editPage">Aplicar cambios de esta página</button></div></div>${actions()}</form>`)
-let range=()=>{const d=data[$('pick').value];$('range').textContent=d?d.code+' · Vigencia del '+fmt(d.start)+' al '+fmt(d.end):'Elegí el desafío antes de cargar los IDs.';for(const id of ['file','ids','operation','applyIds'])$(id).disabled=!d}
+<textarea readonly id="pageIds" aria-label="IDs de esta página" rows="5" spellcheck="false" wrap="off"></textarea>
+</div></div>${actions()}</form>`)
+let range=()=>{const d=data[$('pick').value];$('range').textContent=d?d.code+' · Vigencia del '+fmt(d.start)+' al '+fmt(d.end):'Elegí el desafío antes de cargar los IDs.';for(const id of ['file','ids','applyIds'])$(id).disabled=!d}
 $('pick').onchange=()=>{
  const n=Number($('pick').value)
  if(data[n]?.runs.length){run(n,0);return}
@@ -563,19 +564,18 @@ $('pick').onchange=()=>{
 };range()
 const form=$('form'), area=$('ids'), summary=$('summary'), preview=$('preview'), pageIds=$('pageIds')
 const submit=form.querySelector('.primary')
-let lastDuplicates, chunks=[], ends=r?.ends||[], count=r?.count||0, page=0, changed=false, busy=false, worker, dirty=false
+let lastDuplicates, chunks=[], ends=r?.ends||[], count=r?.count||0, page=0, changed=false, busy=false, worker, additions=[]
 function lock(value){
   busy=value
   for(const el of form.querySelectorAll('input,textarea,button,select'))el.disabled=value
-  $('pick').disabled=value||!!r
+  $('pick').disabled=value||!!r||changed
   if(!value)range()
-  if(count&&r)$('range').textContent=data[Number($('pick').value)].code+' · Ya tiene una lista. Elegí si querés agregar IDs o reemplazarla.'
+  if(count&&r)$('range').textContent=data[Number($('pick').value)].code+' · Solo se agregan IDs nuevos. Se conservan los anteriores.'
   submit.disabled=value
   $('prevPage').disabled=value||page===0
   $('nextPage').disabled=value||(page+1)*100>=count
 }
 function display(duplicates){
-  dirty=false
   preview.hidden=!count
   summary.textContent=count.toLocaleString('es-AR')+' IDs únicos'+(duplicates===undefined?'':' · '+duplicates.toLocaleString('es-AR')+' duplicados omitidos')
   page=Math.min(page,Math.max(0,Math.ceil(count/100)-1))
@@ -591,13 +591,11 @@ function fail(message){
   summary.textContent=count.toLocaleString('es-AR')+' IDs en la lista'
   $('err').textContent=message
 }
-function processList(source,editing=false){
+function processList(source){
   clearTimeout(inputTimer)
   if(busy)return
   if(!$('pick').value){$('err').textContent='Seleccioná un desafío.';return}
-  if(dirty&&!editing){$('err').textContent='Aplicá los cambios de la página antes de importar.';return}
-  const replace=!editing&&$('operation').value==='replace'
-  if(replace&&count&&!confirm('¿Reemplazar los '+count+' IDs de este lanzamiento?'))return
+  if(changed){$('err').textContent='Reintentá la carga pendiente antes de agregar otra lista.';return}
   lock(true);$('err').textContent='';summary.textContent='Procesando IDs y eliminando duplicados…'
   try{
     const url=URL.createObjectURL(new Blob([canonical.toString(), '\n',pack.toString(),'\n(',importer.toString(),')()'],{type:'text/javascript'}))
@@ -607,14 +605,15 @@ function processList(source,editing=false){
     worker.onmessage=({data:result})=>{
       worker.terminate()
       if(result.error)return fail(result.error)
-      chunks=result.chunks;count=result.count;ends=result.ends;changed=true
-      if(!editing)page=0
-      area.value='';$('operation').value='append'
+      chunks=result.chunks;count=result.count;ends=result.ends
+      page=0
+      area.value='';$('file').value=''
+      additions=result.additions;changed=additions.length>0
       lastDuplicates=result.duplicates
       display(lastDuplicates)
       persistList()
     }
-    worker.postMessage({source,chunks:replace?[]:chunks,remove:editing?{start:page*100,size:100}:null})
+    worker.postMessage({source,chunks})
   }catch(e){fail('No se pudo iniciar el procesamiento de IDs.')}
 }
 $('modal').addEventListener('close',()=>worker?.terminate(),{once:true})
@@ -625,11 +624,7 @@ area.onpaste=e=>{
 }
 $('file').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)processList(file)}
 $('applyIds').onclick=()=>processList(area.value)
-pageIds.onpaste=e=>{if(e.clipboardData.getData('text/plain').length>10000){e.preventDefault();$('err').textContent='Para cargas masivas usá el campo client_id de arriba.'}}
-
-$('editPage').onclick=()=>processList(pageIds.value,true)
 function navigate(delta){
-  if(dirty){$('err').textContent='Aplicá los cambios antes de cambiar de página.';return}
   page+=delta;display()
 }
 $('prevPage').onclick=()=>navigate(-1)
@@ -643,12 +638,11 @@ function queueInput(){
   clearTimeout(inputTimer)
   inputTimer=setTimeout(()=>{
     if(!form.isConnected||busy)return
-    if(dirty)processList(pageIds.value,true)
-    else if(area.value.trim())processList(area.value)
+    if(area.value.trim())processList(area.value)
   },1600)
 }
 area.oninput=queueInput
-pageIds.oninput=()=>{dirty=true;queueInput()}
+$('retryList').onclick=persistList
 async function persistList(){
   if(busy||!count||!changed||!$('pick').value)return
   const n=Number($('pick').value),day=r?.day||'',d=data[n]
@@ -657,20 +651,21 @@ async function persistList(){
   runs[pos]={day,key,count,ends}
   next[n]={...d,runs,demo:false}
   lock(true);summary.textContent=''
-  const ok=await saveCloud(next,{key,chunks},true)
+  $('retryList').hidden=true
+  const ok=await saveCloud(next,{key,chunks:additions,uid:d.uid,count,run:runs[pos]},true)
   if(!form.isConnected)return
   if(ok){
-    r=runs[pos];j=pos;changed=false
+    r=runs[pos];j=pos;changed=false;additions=[]
     $('caption').textContent='Modificar lista de IDs'
     display(lastDuplicates)
     if(closing)$('modal').close()
   }else{
     closing=false;lock(false)
-    summary.textContent='Lista sin guardar.'
+    summary.textContent='Carga pendiente. Se conserva la lista anterior.';$('retryList').hidden=false;$('pick').disabled=true
     if($('err').textContent.startsWith('Operación cancelada'))$('modal').close()
   }
 }
-form.unsaved=()=>busy||dirty||changed||!!area.value.trim()
+form.unsaved=()=>busy||changed||!!area.value.trim()
 form.finish=()=>{
   clearTimeout(inputTimer)
   if(busy){if(!worker&&!pendingCloud){$('modal').close();return}closing=true;return}
@@ -679,8 +674,7 @@ form.finish=()=>{
     return
   }
   closing=true
-  if(dirty)processList(pageIds.value,true)
-  else if(area.value.trim())processList(area.value)
+  if(area.value.trim())processList(area.value)
   else if(changed)persistList()
   else $('modal').close()
 }
@@ -893,6 +887,25 @@ async function pushCloud(next,uploads,ver,removed){
  const records=next.map(d=>({...d,uid:d.uid||crypto.randomUUID(),runs:d.runs.map(({key,day,count})=>({key,day,count}))}))
  setRemote(await api('save',{records,revision:ver,uploads,removed}))
 }
+async function appendIDs(update,msg){
+ const parts=[]
+ let lines=''
+ for(const chunk of update.chunks){
+  if(lines&&lines.length+chunk.length+1>2400000){parts.push(lines);lines=''}
+  lines+=(lines?'\n':'')+chunk
+ }
+ if(lines)parts.push(lines)
+ if(parts.length>64)throw Error('Dividí el archivo en cargas más pequeñas. Se conservarán los IDs existentes.')
+ const meta={uid:update.uid,key:update.key,parts:parts.length,revision,count:update.count}
+ for(const [part,lines] of parts.entries()){
+  msg.textContent='Subiendo parte '+(part+1)+' de '+parts.length+'…'
+  await api('upload-part',{...meta,part,lines})
+ }
+ msg.textContent='Verificando y agregando IDs…'
+ const saved=await api('append-ids',meta)
+ update.run.key=saved.key
+ return saved
+}
 async function saveCloud(next,update,keepOpen=false){
  if(!canManage())return
 
@@ -904,8 +917,8 @@ async function saveCloud(next,update,keepOpen=false){
  try{
   const records=next.filter(d=>!data.includes(d)).map(d=>({...d,uid:d.uid||crypto.randomUUID(),runs:d.runs.map(({key,day,count})=>({key,day,count}))}))
   const removed=data.filter(d=>!next.some(x=>x.uid===d.uid)).map(d=>d.uid)
-  const payload={delta:true,records,revision,uploads:update?{[update.key]:update.chunks}:{},removed}
-  const response=removed.length?await authorize('Eliminar desafío','Confirmá con tu contraseña para eliminar el desafío y sus participantes.',
+  const payload={delta:true,records,revision,uploads:{},removed}
+  const response=update?await appendIDs(update,msg):removed.length?await authorize('Eliminar desafío','Confirmá con tu contraseña para eliminar el desafío y sus participantes.',
    password=>api('save',{...payload,password}),'Eliminar desafío'):await api('save',payload)
   if(!response)throw Error('Operación cancelada. No se guardaron cambios.')
   revision=response.revision;data=next

@@ -68,4 +68,29 @@ async function remove(c,uid,id){
  }
  return [r.lanzamiento]
 }
-module.exports={save,lookup,list,remove}
+async function append(c,key,chunks){
+ const groups=new Map()
+ for(const chunk of chunks)for(const id of chunk.split('\n')){
+  if(!/^[-a-zA-Z0-9_.:@]{1,512}$/.test(id))throw Object.assign(Error('ID inválido'),{status:400})
+  const k=prefix(id)
+  if(!groups.has(k))groups.set(k,new Set())
+  groups.get(k).add(k===256?id:id.toLowerCase())
+ }
+ const before=await c.query('select prefijo,contenido from desafios_ppay.bloques where lanzamiento=$1 and prefijo=any($2::smallint[])',[key,[...groups.keys()]])
+ const old=new Map(before.rows.map(b=>[b.prefijo,b.contenido]))
+ const rows=[]
+ let added=0
+ for(const [k,ids] of groups){
+  const existing=old.has(k)?unpack(k,Buffer.from(old.get(k))):[]
+  for(const id of existing)ids.add(id)
+  if(ids.size===existing.length)continue
+  added+=ids.size-existing.length
+  rows.push({k,n:ids.size,b:encode(k,[...ids].sort()).toString('base64')})
+  ids.clear()
+ }
+ if(added)await c.query(`insert into desafios_ppay.bloques(lanzamiento,prefijo,contenido,cantidad)
+  select $1,k,decode(b,'base64'),n from jsonb_to_recordset($2::jsonb) as t(k smallint,n int,b text)
+  on conflict(prefijo,lanzamiento) do update set contenido=excluded.contenido,cantidad=excluded.cantidad`,[key,JSON.stringify(rows)])
+ return added
+}
+module.exports={save,lookup,list,remove,append}
