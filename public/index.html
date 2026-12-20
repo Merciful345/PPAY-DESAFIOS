@@ -205,12 +205,26 @@ dialog.reportDialog{width:min(1260px,97vw);padding:20px}
 #updatesLink{font:inherit;font-size:13px;color:inherit;padding:7px 9px;gap:5px}
 #updatesLink svg{width:15px;height:15px}
 #updatesLink:hover,#updatesLink:focus-visible{color:var(--accent,#5146ca);background:var(--soft,#f1f0ff)}
-.updatesList section{border:0;box-shadow:none;margin:22px 0 0;overflow:visible}
-.updatesList h3{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:0;font-size:16px;color:var(--accent,#5146ca)}
-.updatesList ul{list-style:none;margin:14px 0 0 5px;padding:0 0 0 18px;border-left:2px solid var(--line,#e4e2ff)}
-.updatesList li{position:relative;font-size:15px;margin:0 0 16px}
-.updatesList li:before{content:"";position:absolute;top:6px;left:-23px;width:8px;height:8px;border-radius:50%;background:#756aff}
-.updatesList p{font-size:14px;margin:3px 0 0}
+#modal:has(.updatesList){width:min(810px,95vw);padding:0;border-radius:8px;border:1px solid #535353;background:#0c0c0c;color:#eee;box-shadow:0 20px 70px #0006}
+#modal:has(.updatesList)>.row{background:#262626;padding-left:14px;flex-wrap:nowrap}
+#modal:has(.updatesList) #caption{display:flex;align-items:center;gap:10px;font:400 14px "Segoe UI",sans-serif;letter-spacing:0}
+#modal:has(.updatesList) #caption:before{content:">_";font:700 12px Consolas,monospace;background:#090909;border:1px solid #aaa;border-top-width:3px;padding:0 3px}
+#modal:has(.updatesList) #closeBtn{border-radius:0;color:white;width:46px;height:40px;flex:none}
+#modal:has(.updatesList) #closeBtn:hover{background:#c42b1c}
+.updatesList{max-height:min(70vh,650px);overflow:auto;overscroll-behavior:contain;padding:18px clamp(12px,3vw,24px);font:15px/1.5 Consolas,"Courier New",monospace;overflow-wrap:anywhere;scrollbar-color:#595959 #101010}
+.updatesList:focus-visible{outline:1px solid #a5e7ff;outline-offset:-2px}
+#modal .updatesList section{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 0 26px}
+.updatesList h3{margin:0 0 12px;font:inherit;color:#fff}
+.updatesList .cmdPath,.updatesList li:before{color:#72e696}
+.updatesList time{color:#ffd787}
+.updatesList ul{list-style:none;margin:0;padding:0}
+.updatesList li{position:relative;padding-left:4ch;margin-top:10px}
+.updatesList li:before{content:"[+]";position:absolute;left:0}
+.updatesList b{color:#fff}
+#modal .updatesList p{font:inherit;color:#c3c3c3;margin:0}
+.cmdCursor{display:inline-block;width:1ch;height:1em;vertical-align:text-bottom;background:#ddd}
+@media(prefers-reduced-motion:no-preference){.cmdCursor{animation:cmdBlink 1.2s step-end infinite}}
+@keyframes cmdBlink{50%{opacity:0}}
 </style>
 <body><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button><button id="help" type="button" aria-haspopup="dialog"><span aria-hidden="true">?</span>Ayuda</button></nav></header>
 <main id="appMain" inert>
