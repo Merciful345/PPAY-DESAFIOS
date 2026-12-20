@@ -134,6 +134,14 @@ async function execute(path,body,role){
 async function request(path,body){
  check(body&&typeof body==='object'&&!Array.isArray(body))
  const management=path.startsWith('/manage-')
+ if(path==='/account'||path==='/manage-account'){
+  const user=await panel.session(management?body.adminToken:body.viewToken,!management)
+  const cfg=await panel.config()
+  if(!cfg.login_required)return {login_required:false}
+  check(management||!cfg.maintenance,403)
+  if(body.next!==undefined)return panel.personalPassword(user,body)
+  return {login_required:true,actor:user.actor}
+ }
  let role
  if(management){
   path='/'+path.slice('/manage-'.length)
@@ -159,14 +167,15 @@ async function request(path,body){
    check(login_required&&!maintenance,403)
    return panel.login(body)
   }
+  let viewer
   if(login_required){
-   try{await panel.session(body.viewToken,true)}
+   try{viewer=await panel.session(body.viewToken,true)}
    catch(e){
     if(path==='/site'&&e.status===403)return {locked:true,maintenance}
     throw e
    }
   }
-  if(path==='/site')return {notice,maintenance,accent,login_required}
+  if(path==='/site')return {notice,maintenance,accent,login_required,actor:viewer?.actor}
   check(!maintenance,503)
  }
  if(path==='/query-count'){

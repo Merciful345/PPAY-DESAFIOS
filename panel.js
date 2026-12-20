@@ -70,6 +70,22 @@ function permit(user,path,body){
  const right={'/book-source':'import','/workbook':'import','/stats':'stats','/list':'ids','/remove-id':'ids'}[path]
  requireValue(right&&can(right),403)
 }
+async function personalPassword(user,{current,next}){
+ if(user.level==='plus')return change(user,{kind:'plus-password',current,next})
+ requireValue(!user.actor.startsWith('/'),403)
+ requireValue(typeof next==='string'&&next.trim().length>=12&&next.length<=256&&next!==current)
+ access.verify(current,user)
+ return transaction(async c=>{
+  const updated=await c.query(`update ppay_panel.accounts set pass=$1,updated=now()
+   where name=$2 and enabled and pass=$3 and exists
+   (select 1 from ppay_panel.sessions where id=$4 and expires>now())`,
+   [access.encode(next),user.actor,user.pass,user.id])
+  requireValue(updated.rowCount,403)
+  await c.query('delete from ppay_panel.sessions where account=$1 and id<>$2',[user.actor,user.id])
+  await audit(c,user,'Contraseña personal actualizada')
+  return {ok:true}
+ })
+}
 async function change(user,body){
  requireValue(user.level==='plus',403)
  return transaction(async c=>{
@@ -147,4 +163,4 @@ async function metric(keys){
  insert into ppay_panel.hits select distinct dt::date,concat(d.datos->>'period',' · ',d.datos->>'code'),1 from t,desafios_ppay.desafios d join desafios_ppay.lanzamientos l on d.clave=l.desafio
  where l.clave=any($1::uuid[]) on conflict(day,code) do update set total=hits.total+1`,[keys,keys.length?0:1])
 }
-module.exports={audit,login,session,permit,change,config,dashboard,metric}
+module.exports={audit,login,session,permit,change,config,dashboard,metric,personalPassword}

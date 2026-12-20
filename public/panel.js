@@ -1,3 +1,79 @@
+const portrait=`<svg viewBox="0 0 48 48" aria-hidden="true">
+ <rect width="48" height="48" fill="#dedcff"/>
+ <path fill="#6555e8" d="M4 50q2-16 20-16t20 16"/>
+ <path fill="#efaa85" d="M19 28h10v8q-5 6-10 0z"/>
+ <rect x="13" y="9" width="22" height="24" rx="11" fill="#ffcea6"/>
+ <path fill="#292450" d="M13 24Q6 6 21 6q15-6 16 7l-2 11-3-10q-6 5-16 3z"/>
+ <g fill="#292450"><circle cx="20" cy="22" r="1.2"/><circle cx="28" cy="22" r="1.2"/></g>
+ <path d="M21 27q3 3 6 0" stroke="#a34e48" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+</svg>`
+function syncProfile(state){
+ const enabled=Boolean(state.login_required&&state.actor&&(canManage()||viewToken))
+ if($('adminExit'))$('adminExit').hidden=enabled
+ if(!enabled){
+  $('profileButton')?.remove()
+  if($('myAccount')&&$('modal').open)$('modal').close()
+  return
+ }
+ if($('profileButton'))return
+ const button=document.createElement('button')
+ button.id='profileButton'
+ button.title='Mi cuenta'
+ button.setAttribute('aria-label','Configuración de mi cuenta')
+ button.setAttribute('aria-haspopup','dialog')
+ button.innerHTML=portrait
+ button.onclick=()=>openProfile(state.actor)
+ theme.after(button)
+}
+let profileRequest=0
+async function refreshAdminProfile(){
+ const id=++profileRequest
+ try{
+  const state=await api('account')
+  if(id===profileRequest)syncProfile(state)
+ }catch{if(id===profileRequest)syncProfile({})}
+}
+function watchAdminProfile(){
+ refreshAdminProfile()
+ setInterval(refreshAdminProfile,30000)
+ window.addEventListener('focus',refreshAdminProfile)
+}
+function openProfile(actor){
+ const role=isPlus()?'Admin+':canManage()?'Administración':'Consulta'
+ const name=actor.startsWith('/')?'Cuenta principal':actor
+ show('Mi cuenta',`<div id="myAccount">
+ <div class="row profileHead">${portrait}<div><b>${esc(name)}</b><small>${role}</small></div></div>
+ <div class="row between"><label for="myTheme">Tema en este navegador</label><select id="myTheme"><option value="light">Claro</option><option value="dark">Oscuro</option></select></div>
+ ${actor==='/admin'?'':`<details><summary>Cambiar contraseña</summary>
+ <form><label class="wide">Contraseña actual<input name="current" type="password" required maxlength="256" autocomplete="current-password"></label>
+ <label class="wide">Nueva contraseña<input name="next" type="password" required minlength="12" maxlength="256" autocomplete="new-password" placeholder="Mínimo 12 caracteres"></label>
+ <label class="wide">Repetí la nueva contraseña<input name="repeat" type="password" required maxlength="256" autocomplete="new-password"></label>
+ <small class="wide">Al guardar se cerrarán tus otras sesiones.</small>
+ <button class="primary wide">Guardar contraseña</button></form></details>`}
+ <div role="status"></div><button class="plain danger" id="profileExit">Cerrar sesión</button></div>`)
+ const box=$('myAccount'),form=box.querySelector('form'),msg=box.querySelector('[role=status]')
+ $('modal').addEventListener('close',()=>box.remove(),{once:true})
+ $('myTheme').value=document.documentElement.classList.contains('dark')?'dark':'light'
+ $('myTheme').onchange=()=>theme.click()
+ $('profileExit').onclick=canManage()?leaveAdmin:()=>$('viewerExit').click()
+ if(form)form.onsubmit=async e=>{
+  e.preventDefault()
+  const {current,next,repeat}=Object.fromEntries(new FormData(form))
+  if(next.trim().length<12||current===next){msg.textContent='Usá una contraseña distinta de al menos 12 caracteres.';return}
+  if(next!==repeat){msg.textContent='Las contraseñas nuevas no coinciden.';return}
+  const submit=form.querySelector('button')
+  submit.disabled=true
+  msg.textContent='Guardando…'
+  try{
+   const result=await api('account',{current,next})
+   if(!result.ok){syncProfile({});return}
+   form.reset()
+   form.closest('details').open=false
+   msg.textContent='Contraseña actualizada.'
+  }catch(error){msg.textContent=error.message}
+  finally{submit.disabled=false}
+ }
+}
 function rememberViewer(token){
  viewToken=token
  try{
@@ -59,11 +135,13 @@ async function loadSite(){
  if(!s.login_required)rememberViewer('')
  else{
   const exit=document.createElement('button')
+  exit.id='viewerExit'
   exit.className='plain'
   exit.textContent='Cerrar sesión'
   exit.onclick=()=>{api('site-logout').catch(()=>{});lockSite()}
   $('loginLink').replaceWith(exit)
  }
+ syncProfile(s)
  const banner=document.createElement('div')
  banner.id='noticeBar'
  banner.textContent=s.notice
@@ -110,6 +188,7 @@ function mountPanel(){
   submit.disabled=true
   try{
    await api('panel-change',payload)
+   if(payload.kind==='site-access')await refreshAdminProfile()
    if($('modal').open)$('modal').close()
    await open(page,'Cambios guardados')
   }catch(e){

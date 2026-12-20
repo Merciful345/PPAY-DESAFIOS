@@ -206,6 +206,7 @@ async function boot(session){
   exit.textContent=isPlus()?'Salir de Admin+':'Salir de administración'
   exit.onclick=leaveAdmin
   $('launch').after(exit)
+  watchAdminProfile()
   let timer
   const reset=resetAdminTimer=()=>{clearTimeout(timer);timer=setTimeout(leaveAdmin,idleMinutes*60000)}
   for(const type of ['pointerdown','keydown','input','scroll'])window.addEventListener(type,reset,{passive:true})
@@ -963,7 +964,7 @@ $('clientId').oninput = () => {
 
 ﻿let remote=false, revision=0, pendingCloud=false
 async function api(path,body={}){
- const publicRead=['site','site-login','site-logout','catalog','lookup','revision','query-count'].includes(path)
+ const publicRead=['account','site','site-login','site-logout','catalog','lookup','revision','query-count'].includes(path)
  if(!publicRead&&!canManage()&&!(path==='admin-login'&&adminRoute()))throw Error('Acceso restringido.')
  const operation=publicRead&&!canManage()?path:'manage-'+path
  const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(operation):'http://127.0.0.1:3011/'+operation,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:path==='backup'?310000:180000),keepalive:path==='logout'||path==='site-logout',body:JSON.stringify({...body,viewToken:publicRead&&!canManage()?viewToken:undefined,adminToken:canManage()?adminToken:''})})
