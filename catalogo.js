@@ -64,7 +64,7 @@ function parseCatalog(html,source,period){
 }
 async function catalogFromBook(tabs,source,period){
  ensure(tabs.catalogUrl,'No se encontró la pestaña Desafío.')
- // Excel exporta filas vacías con formato. Conservar sólo filas con contenido.
+ // Excel también exporta las filas vacías que tienen formato. Las salteamos al leer la hoja.
  let text='',pending=''
  for await(const part of content(tabs.catalogUrl,256000000,'Hoja Desafío')){
   pending+=part

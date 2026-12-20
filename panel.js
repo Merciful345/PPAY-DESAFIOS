@@ -34,7 +34,7 @@ async function login({username='',password}){
    catch(e){if(e.status!==401)throw e;role='plus'}
   }
   if(role==='plus'){
-   // Serializar el primer cambio con los ingresos que aún usan la clave inicial.
+   // Evitamos que alguien entre con la clave inicial mientras se guarda la nueva.
    await c.query('select pg_advisory_xact_lock_shared(81745219)')
    const {rows:[saved]}=await c.query("select pass from ppay_panel.accounts where name='/plus'")
    try{access.verify(password,saved||role)}catch(e){if(e.status===503)requireValue(false,401);throw e}

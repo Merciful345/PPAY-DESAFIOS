@@ -875,6 +875,7 @@ function reply(d){
 }
 let sequence=0
 async function lookupClient(refresh=false) {
+  // Si el agente pega otro ID, descartamos la respuesta de la búsqueda anterior.
   const token=++sequence
   const id = $('clientId').value.trim()
   const results = $('matches')

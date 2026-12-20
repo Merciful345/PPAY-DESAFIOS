@@ -35,6 +35,7 @@ async function plan(url,snap,tabs,details,reader=readIds,period=basePeriod,keepU
  for(const code of [...codes].sort()){
   const row={code,count:null,action:'Ya existe'}
   rows.push(row)
+  // Volver a importar el mes no debe pisar las listas que ya corrigió el equipo.
   if(existing.has(code))continue
   const info=details.rows.get(code)
   if(!info){row.action=details.problems.get(code)||'Falta la ficha';continue}

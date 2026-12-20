@@ -1,4 +1,5 @@
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+// Los UUID se agrupan por el primer byte. El bloque 256 queda para los demás formatos.
 function prefix(id){return uuid.test(id)?parseInt(id.slice(0,2),16):256}
 function bytes(id){return Buffer.from(id.replaceAll('-',''),'hex')}
 function encode(k,ids){
@@ -38,6 +39,7 @@ async function save(c,key,chunks,expected){
  let total=0
  for(const [k,ids] of groups.entries()){
   if(!ids.length)continue
+  // La búsqueda binaria de locate depende de este orden.
   ids.sort()
   if(ids.some((v,i)=>i&&ids[i-1]===v))throw invalid()
   total+=ids.length
