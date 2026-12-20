@@ -8,7 +8,7 @@ create table ppay_panel.accounts(
 create table ppay_panel.sessions(
  id uuid primary key, digest text unique not null,account text references ppay_panel.accounts(name),
  level text not null check(level in ('admin','plus')),created timestamptz default now() not null,
- expires timestamptz default now()+interval '30 minutes' not null,
+ expires timestamptz default now()+interval '30 minutes' not null, viewer boolean not null default false,
  check(account is null or level='admin')
 );
 create table ppay_panel.events(
@@ -16,7 +16,7 @@ create table ppay_panel.events(
 );
 create index on ppay_panel.events(stamp desc);
 create table ppay_panel.config(
- id int primary key check(id=1), notice text not null default '', maintenance boolean not null default false,
+ id int primary key check(id=1), notice text not null default '', maintenance boolean not null default false, login_required boolean not null default false,
  backup_days int not null default 0 check(backup_days in (0,1,7,30)), accent text default '#5a4ff8' not null
 );
 insert into ppay_panel.config(id) values(1);

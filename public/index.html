@@ -250,8 +250,18 @@ dialog.loginBox{width:min(440px,94vw);max-height:92dvh;padding:0;border-radius:2
 .loginBox .loginSubmit:hover{background:#493ede}
 .loginBox [role=alert]:empty{display:none}
 .loginBox [role=alert]{padding:10px 12px;border-radius:10px;font-size:14px;background:#e5344710}
+.sitePending>header,.sitePending>main,.sitePending>footer,.sitePending>#noticeBar{display:none!important}
+#siteGate{margin:auto;max-width:420px;padding:30px;text-align:center}
+#siteGate button{margin:16px auto}
+#siteGate a{color:var(--accent,#5146ca)}
+.sitePending{background:var(--panel,#f2f2ff)}
+.sitePending .loginBox::backdrop{background:linear-gradient(135deg,#3227ba,#655af8 60%,#948cff)}
+.loginBody .adminAccess{display:block;text-align:center;color:var(--accent,#5146ca);font-size:14px;margin-top:18px}
+#loginPolicy{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#loginPolicy .plusCheck{font-size:16px}
+#loginPolicy input{accent-color:#5a4ff8}
 </style>
-<body><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button><button id="help" type="button" aria-haspopup="dialog"><span aria-hidden="true">?</span>Ayuda</button></nav></header>
+<body class="sitePending"><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button><button id="help" type="button" aria-haspopup="dialog"><span aria-hidden="true">?</span>Ayuda</button></nav></header>
 <main id="appMain" inert>
 <div class="row between titleRow"><div class="row"><h1 id="title"></h1><div id="monthNav" class="row" hidden><button id="prevMonth" aria-label="Mes anterior">‹</button><button id="nextMonth" aria-label="Mes siguiente">›</button></div></div><div class="row titleActions" id="titleActions" hidden><button id="importBook" class="link">Importar por URL</button><button class="primary" id="add"></button></div></div>
 <div class="hero">

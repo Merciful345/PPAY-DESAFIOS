@@ -2,7 +2,7 @@ const crypto=require('node:crypto')
 const access=require('./access')
 const db=require('./db')
 const rights=['edit','ids','import','delete','stats']
-const hash=value=>crypto.createHash('sha256').update(value).digest('hex')
+const hash=(value,viewer)=>crypto.createHash('sha256').update(viewer?'viewer:'+value:value).digest('hex')
 function requireValue(ok,status=400){
  if(!ok)throw Object.assign(Error('Solicitud inválida'),{status})
 }
@@ -18,7 +18,7 @@ async function transaction(action){
 function audit(c,user,action,detail=''){
  return c.query('insert into ppay_panel.events(actor,action,detail) values($1,$2,$3)',[user?.actor||'Sistema',action,String(detail).slice(0,180)])
 }
-async function login({username='',role,password}){
+async function login({username='',role,password},viewer=false){
  requireValue(['admin','plus'].includes(role)&&typeof username==='string')
  const name=username.trim().toLowerCase()
  requireValue(!name||role==='admin'&&/^[a-z0-9_.-]{3,40}$/.test(name),401)
@@ -38,16 +38,17 @@ async function login({username='',role,password}){
   }
   await c.query('delete from ppay_panel.sessions where expires<=now()')
   if(name)requireValue((await c.query('select name from ppay_panel.accounts where name=$1 and enabled and pass=$2 for share',[name,account.pass])).rowCount,401)
-  await c.query('insert into ppay_panel.sessions(id,digest,level,account) values($1,$2,$3,$4)',[crypto.randomUUID(),hash(token),role,name||null])
-  await audit(c,{actor:name||('/'+role)},'Inicio de sesión')
+  await c.query('insert into ppay_panel.sessions(id,digest,level,account,viewer) values($1,$2,$3,$4,$5)',[crypto.randomUUID(),hash(token,viewer),role,name||null,viewer])
+  await audit(c,{actor:name||('/'+role)},viewer?'Ingreso de consulta':'Inicio de sesión')
+  if(viewer)return {token}
   return {token,role,permissions:account?.permissions||rights}
  })
 }
-async function session(token){
+async function session(token,viewer=false){
  requireValue(typeof token==='string'&&/^[0-9a-f]{64}$/.test(token),403)
  const {rows:[user]}=await db.query(`select s.id,s.level,coalesce(s.account,'/'||s.level) actor,a.pass,a.permissions
   from ppay_panel.sessions s left join ppay_panel.accounts a on a.name=case when s.level='plus' then '/plus' else s.account end
-  where digest=$1 and expires>now() and (account is null or a.enabled)`,[hash(token)])
+  where digest=$1 and s.viewer=$2 and expires>now() and (account is null or a.enabled)`,[hash(token,viewer),viewer])
  requireValue(user,403)
  user.permissions??=rights
  return user
@@ -104,6 +105,13 @@ async function change(user,body){
    requireValue([0,1,7,30].includes(body.backup_days))
    await c.query('update ppay_panel.config set backup_days=$1 where id=1',[body.backup_days])
    await audit(c,user,'Frecuencia de respaldo',body.backup_days?body.backup_days+' días':'Desactivada')
+  }else if(body.kind==='site-access'){
+   requireValue(typeof body.required==='boolean')
+   const changed=await c.query('update ppay_panel.config set login_required=$1 where id=1 and login_required<>$1',[body.required])
+   if(changed.rowCount){
+    await c.query('delete from ppay_panel.sessions where viewer')
+    await audit(c,user,'Acceso al sitio',body.required?'Inicio de sesión obligatorio':'Acceso público')
+   }
   }else if(body.kind==='config'){
    requireValue(typeof body.maintenance==='boolean'&&typeof body.accent==='string'&&/^#[a-f0-9]{6}$/i.test(body.accent))
    await c.query('update ppay_panel.config set maintenance=$1,accent=$2 where id=1',[body.maintenance,body.accent])
@@ -113,7 +121,7 @@ async function change(user,body){
  })
 }
 async function config(){
- return (await db.query('select notice,maintenance,accent,backup_days from ppay_panel.config where id=1')).rows[0]
+ return (await db.query('select notice,maintenance,accent,backup_days,login_required from ppay_panel.config where id=1')).rows[0]
 }
 async function dashboard(user){
  const rows=async sql=>(await db.query(sql)).rows
@@ -122,7 +130,7 @@ async function dashboard(user){
  const latency=Date.now()-start
  const [accounts,sessions,events,hours,hits]=await Promise.all([
   rows("select name,enabled,permissions,updated from ppay_panel.accounts where name<>'/plus' order by name"),
-  rows("select id,coalesce(account,'/'||level) actor,created,expires from ppay_panel.sessions where expires>now() order by created desc"),
+  rows("select id,coalesce(account,'/'||level) || case when viewer then ' · Consulta' else '' end actor,created,expires from ppay_panel.sessions where expires>now() order by created desc"),
   rows('select * from ppay_panel.events order by stamp desc limit 150'),
   rows("select to_char(hour,'YYYY-MM-DD HH24') as hour,total,misses from ppay_panel.metrics where hour>=date_trunc('day',now() at time zone 'America/Argentina/Buenos_Aires')-interval '29 days' order by hour"),
   rows("select code,sum(total)::int total from ppay_panel.hits where day>=(now() at time zone 'America/Argentina/Buenos_Aires')::date-29 group by code order by total desc limit 10")

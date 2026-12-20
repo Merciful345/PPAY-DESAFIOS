@@ -1,22 +1,81 @@
+function rememberViewer(token){
+ viewToken=token
+ try{
+  if(token)sessionStorage.setItem('ppay.viewer',token)
+  else sessionStorage.removeItem('ppay.viewer')
+ }catch{}
+}
+function lockSite(){
+ document.body.classList.add('sitePending')
+ rememberViewer('')
+ location.reload()
+}
 async function loadSite(){
- let maintenance=false
+ const gate=document.createElement('div')
+ gate.id='siteGate'
+ document.body.append(gate)
  async function refresh(){
   try{
-   const s=await api('site')
-   if(maintenance!==s.maintenance&&$('noticeBar'))return location.reload()
-   maintenance=s.maintenance
-   document.documentElement.style.setProperty('--siteAccent',s.accent)
-   const banner=$('noticeBar')||document.createElement('div')
-   banner.id='noticeBar'
-   banner.textContent=s.notice
-   banner.hidden=!s.notice
-   if(!banner.isConnected)document.querySelector('header').after(banner)
-   if(maintenance)$('appMain').innerHTML='<section class="bar"><h1>Estamos en mantenimiento</h1><p>Volvé a intentar en unos minutos.</p></section>'
-  }catch{}
+   const state=await api('site')
+   if(state.locked||state.maintenance||Boolean(state.login_required)!==Boolean(viewToken))return lockSite()
+   $('noticeBar').textContent=state.notice
+   $('noticeBar').hidden=!state.notice
+   document.documentElement.style.setProperty('--siteAccent',state.accent)
+  }catch{if(viewToken)lockSite()}
  }
- await refresh()
- setInterval(refresh,60000)
- return !maintenance
+ const showGate=(text,label,action)=>{
+  gate.innerHTML='<h2>'+text+'</h2><button class="primary">'+label+'</button><a href="/#/admin">Ingresar a administración</a>'
+  gate.querySelector('button').onclick=action
+ }
+ let s
+ try{s=await api('site')}catch{
+  showGate('No se pudo conectar al sitio','Reintentar',()=>location.reload())
+  setTimeout(()=>{if(!document.querySelector('.accessBox'))location.reload()},15000)
+  return false
+ }
+ if(s.maintenance){
+  showGate('Estamos en mantenimiento','Volver a intentar',()=>location.reload())
+  setTimeout(()=>location.reload(),60000)
+  return false
+ }
+ if(s.locked){
+  rememberViewer('')
+  const enter=async()=>{
+   const result=await authorize('Iniciar sesión','Ingresá para consultar desafíos y beneficios.',
+    (password,username)=>api('site-login',{password,username}),'Ingresar')
+   if(!result)return
+   rememberViewer(result.token)
+   gate.remove()
+   await boot()
+  }
+  showGate('Acceso con cuenta','Iniciar sesión',enter)
+  const poll=setInterval(async()=>{
+   if(!gate.isConnected){clearInterval(poll);return}
+   try{if(!(await api('site')).locked&&gate.isConnected)location.reload()}catch{}
+  },30000)
+  await enter()
+  return false
+ }
+ gate.remove()
+ if(!s.login_required)rememberViewer('')
+ else{
+  const exit=document.createElement('button')
+  exit.className='plain'
+  exit.textContent='Cerrar sesión'
+  exit.onclick=()=>{api('site-logout').catch(()=>{});lockSite()}
+  $('loginLink').before(exit)
+ }
+ const banner=document.createElement('div')
+ banner.id='noticeBar'
+ banner.textContent=s.notice
+ banner.hidden=!s.notice
+ document.querySelector('header').after(banner)
+ document.documentElement.style.setProperty('--siteAccent',s.accent)
+ document.body.classList.remove('sitePending')
+ setInterval(refresh,30000)
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ window.addEventListener('focus',refresh)
+ return true
 }
 function mountPanel(){
  const names=['Resumen','Usuarios','Estadísticas','Auditoría','Bases de datos','Respaldos','Comunicados','Configuración','Seguridad']
@@ -65,7 +124,7 @@ function mountPanel(){
    '<label class="wide">Usuario<input required name="username" maxlength="40" pattern="[a-z0-9_.\\-]{3,40}" autocomplete="off" placeholder="nombre.apellido" '+(a?'readonly value="'+esc(a.name)+'"':'')+'></label>'+
    '<label class="wide">'+(a?'Nueva contraseña (opcional)':'Contraseña')+'<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" placeholder="Mínimo 12 caracteres" '+(a?'':'required')+'></label>'+
    Object.entries(rights).map(([k,v])=>'<label class="wide plusCheck"><input type="checkbox" name="'+k+'" '+(a?.permissions.includes(k)?'checked':'')+'>'+v+'</label>').join('')+
-   '<label class="wide plusCheck"><input name="enabled" type="checkbox" '+(enabled?'checked':'')+'>Cuenta habilitada</label><small class="wide">El acceso es por /admin. Al editar se cierran las sesiones de esta cuenta.</small><button class="primary wide">Guardar cuenta</button></form>')
+   '<label class="wide plusCheck"><input name="enabled" type="checkbox" '+(enabled?'checked':'')+'>Cuenta habilitada</label><small class="wide">Sin permisos, la cuenta es de solo consulta. Al editarla se cierran sus sesiones.</small><button class="primary wide">Guardar cuenta</button></form>')
   const f=$('accountEditor')
   f.elements.ids.onchange=()=>{if(f.elements.ids.checked)f.elements.edit.checked=true}
   f.elements.edit.onchange=()=>{if(!f.elements.edit.checked)f.elements.ids.checked=false}
@@ -146,6 +205,18 @@ function mountPanel(){
    }
    if(page===7){
     area.innerHTML+=card('Página pública','<form id="siteForm"><label class="wide">Color principal<input type="color" name="accent" value="'+esc(cfg.accent)+'"></label><label class="wide plusCheck"><input name="maintenance" type="checkbox" '+(cfg.maintenance?'checked':'')+'>Modo mantenimiento</label><small class="wide">Suspende las consultas públicas. Los administradores conservan el acceso.</small><button class="primary">Guardar cambios</button><span role="status"></span></form>')+card('Preferencias de esta PC',button('prefs','Almacenamiento y cierre de sesión'))
+    area.insertAdjacentHTML('afterbegin',card('Acceso al sitio',
+     '<form id="loginPolicy"><label class="plusCheck"><input type="checkbox" name="requiredLogin" '+(cfg.login_required?'checked':'')+'>Exigir inicio de sesión</label>'+
+     '<button class="primary">Guardar acceso</button><span role="status"></span></form>'+
+     '<p>Al activarlo, solo las personas con cuenta podrán ver el buscador, el catálogo y Beneficios. Al desactivarlo, cualquiera con el enlace podrá entrar.</p>'+
+     '<small>Para dar acceso de consulta, creá una cuenta en Usuarios sin marcar permisos. Los accesos de administración siempre requieren contraseña.</small>'))
+    $('loginPolicy').onsubmit=e=>{
+     e.preventDefault()
+     const required=e.target.elements.requiredLogin.checked
+     if(required===cfg.login_required)return
+     if(!required&&!confirm('¿Permitir que cualquier persona con el enlace consulte el sitio sin iniciar sesión?'))return
+     save({kind:'site-access',required},e.target)
+    }
     $('prefs').onclick=openSettings
     $('siteForm').onsubmit=e=>{
      e.preventDefault()

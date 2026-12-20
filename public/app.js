@@ -19,7 +19,8 @@ theme.onclick=()=>{
  setTheme(dark)
  try{localStorage.setItem('ppay.theme',dark?'dark':'light')}catch{}
 }
-let adminToken=''
+let adminToken='',viewToken=''
+try{viewToken=sessionStorage.getItem('ppay.viewer')||''}catch{}
 let sessionRole='',permissions=[]
 const allowed=k=>canManage()&&(isPlus()||permissions.includes(k))
 const adminRoute=()=>location.pathname!=='/'?'':location.hash==='#/admin/+'?'plus':location.hash==='#/admin'?'admin':''
@@ -166,6 +167,7 @@ async function boot(){
    (password,username)=>api('admin-login',{password,role,username}),'Ingresar')
   if(!session||session.role!==role||adminRoute()!==role)return leaveAdmin()
   permissions=session.permissions||[]
+  document.body.classList.remove('sitePending')
   sessionRole=session.role
   adminToken=session.token
   if(isPlus()){
@@ -205,8 +207,14 @@ async function boot(){
   setTimeout(leaveAdmin,1799000)
   window.addEventListener('pageshow',e=>{if(e.persisted)leaveAdmin()})
  }else{
-  $('titleActions').remove()
+  $('titleActions')?.remove()
   if(!await loadSite())return
+  if(['#/beneficios','#/calculadora'].includes(location.hash)){
+   const script=document.createElement('script')
+   script.src='beneficios.js'
+   document.body.append(script)
+   return
+  }
  }
  connectCloud()
 }
@@ -491,6 +499,7 @@ function show(title,html){$('caption').textContent=title;$('body').innerHTML=htm
 // Agregar las nuevas publicaciones al principio, con la fecha del despliegue.
 const updates=[
  ['2026-12-19',[
+  ['Acceso al sitio','Admin+ puede exigir el inicio de sesión para consultar desafíos y beneficios. Si usás una computadora compartida, cerrá la sesión al terminar.'],
   ['Historial de actualizaciones','Desde el pie de página podés consultar qué cambió y cuándo.'],
   ['Catálogo en tarjetas','Alterná entre tabla y tarjetas junto a los filtros. El navegador recuerda tu elección.'],
   ['Beneficios por mes','Al buscar un cliente, primero aparecen los beneficios del mes actual. Abrí el histórico para consultar los anteriores.'],
@@ -573,7 +582,7 @@ function loginMarkup(title,description){
  <div class="loginBody">
   <h2 id="loginTitle">${esc(title)}</h2><p id="loginIntro">${esc(description)}</p>
   <form>
-   ${adminRoute()==='admin'?`<div><label for="loginUser">Usuario <span>(opcional)</span></label>
+   ${adminRoute()!=='plus'?`<div><label for="loginUser">Usuario <span>(opcional)</span></label>
     <div class="loginInput">${svg('M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1')}
     <input id="loginUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="nombre.apellido" aria-describedby="userHint" autofocus></div>
     <small id="userHint">Para la cuenta principal, dejá este campo vacío.</small></div>`:''}
@@ -604,6 +613,7 @@ function authorize(title,description,action,submitText='Confirmar'){
  const submit=form.querySelector('[type=submit]')
  const original=submit.innerHTML
  if(login){
+  if(!adminRoute())form.insertAdjacentHTML('afterend','<a class="adminAccess" href="/#/admin">Ingresar a administración</a>')
   box.setAttribute('aria-labelledby','loginTitle')
   box.setAttribute('aria-describedby','loginIntro')
   const toggle=box.querySelector('.revealPass')
@@ -942,11 +952,12 @@ $('clientId').oninput = () => {
 
 ﻿let remote=false, revision=0, pendingCloud=false
 async function api(path,body={}){
- const publicRead=['site','catalog','lookup','revision','query-count'].includes(path)
+ const publicRead=['site','site-login','site-logout','catalog','lookup','revision','query-count'].includes(path)
  if(!publicRead&&!canManage()&&!(path==='admin-login'&&adminRoute()))throw Error('Acceso restringido.')
  const operation=publicRead&&!canManage()?path:'manage-'+path
- const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(operation):'http://127.0.0.1:3011/'+operation,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:path==='backup'?310000:180000),keepalive:path==='logout',body:JSON.stringify({...body,adminToken:canManage()?adminToken:''})})
+ const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(operation):'http://127.0.0.1:3011/'+operation,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:path==='backup'?310000:180000),keepalive:path==='logout'||path==='site-logout',body:JSON.stringify({...body,viewToken:publicRead&&!canManage()?viewToken:undefined,adminToken:canManage()?adminToken:''})})
  if(res.status===503&&path==='admin-login')throw Error('Este acceso todavía no está configurado en el servidor.')
+ if(res.status===403&&!adminRoute()&&['catalog','lookup','revision','query-count'].includes(path))lockSite()
  if(res.status===403&&adminToken&&path==='revision')leaveAdmin()
  if(res.status===403)throw Error('Acceso restringido. Volvé a ingresar a administración.')
  if(res.status===507)throw Error((await res.json()).message||'Espacio insuficiente para guardar la lista.')
@@ -1166,14 +1177,8 @@ if(!adminRoute()){
  benefits.onclick=()=>{location.hash='/beneficios'}
  $('launch').after(benefits)
 }
-if(['#/beneficios','#/calculadora'].includes(location.hash)){
- const script=document.createElement('script')
- script.src='beneficios.js'
- document.body.append(script)
-}else{
- if(['#/catalogo','#/lanzamientos'].includes(location.hash)){
-  home=false;mode=location.hash==='#/lanzamientos'
-  history.replaceState(null,'',location.pathname)
- }
- boot()
+if(['#/catalogo','#/lanzamientos'].includes(location.hash)){
+ home=false;mode=location.hash==='#/lanzamientos'
+ history.replaceState(null,'',location.pathname)
 }
+boot()

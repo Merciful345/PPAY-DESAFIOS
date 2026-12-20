@@ -12,7 +12,7 @@ module.exports=async function handler(req,res){
     const op=req.query.action
     if(typeof op!=='string')return res.status(400).json({})
     const action=op.replace(/^manage-/,'')
-    if(!['upload-part','append-ids','site','dashboard','panel-change','logout','stats','storage','backup','backup-status'].includes(action)&&!operations.has(action))return res.status(404).json({})
+    if(!['upload-part','append-ids','site','site-login','site-logout','dashboard','panel-change','logout','stats','storage','backup','backup-status'].includes(action)&&!operations.has(action))return res.status(404).json({})
     if(!process.env.PPAY_COMPACT_KEY||!process.env.PPAY_ACCESS_HASH)return res.status(503).json({})
     const body=req.body
     if(!body||typeof body!=='object')return res.status(400).json({})

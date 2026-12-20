@@ -148,9 +148,25 @@ async function request(path,body){
   if(path==='/dashboard')return panel.dashboard(role)
   if(path==='/panel-change')return panel.change(role,body)
  }else{
-  check(['/catalog','/revision','/lookup','/query-count','/site'].includes(path),403)
-  const {notice,maintenance,accent}=await panel.config()
-  if(path==='/site')return {notice,maintenance,accent}
+  check(['/catalog','/revision','/lookup','/query-count','/site','/site-login','/site-logout'].includes(path),403)
+  if(path==='/site-logout'){
+   const viewer=await panel.session(body.viewToken,true)
+   await pool.query('delete from ppay_panel.sessions where viewer and id=$1',[viewer.id])
+   return {ok:true}
+  }
+  const {notice,maintenance,accent,login_required}=await panel.config()
+  if(path==='/site-login'){
+   check(login_required&&!maintenance,403)
+   return panel.login({username:body.username,password:body.password,role:'admin'},true)
+  }
+  if(login_required){
+   try{await panel.session(body.viewToken,true)}
+   catch(e){
+    if(path==='/site'&&e.status===403)return {locked:true,maintenance}
+    throw e
+   }
+  }
+  if(path==='/site')return {notice,maintenance,accent,login_required}
   check(!maintenance,503)
  }
  if(path==='/query-count'){
