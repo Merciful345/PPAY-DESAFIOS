@@ -225,6 +225,31 @@ dialog.reportDialog{width:min(1260px,97vw);padding:20px}
 .cmdCursor{display:inline-block;width:1ch;height:1em;vertical-align:text-bottom;background:#ddd}
 @media(prefers-reduced-motion:no-preference){.cmdCursor{animation:cmdBlink 1.2s step-end infinite}}
 @keyframes cmdBlink{50%{opacity:0}}
+dialog.loginBox{width:min(440px,94vw);max-height:92dvh;padding:0;border-radius:22px;box-shadow:0 22px 80px #0c0d3545}
+.loginBox::backdrop{background:#10132f70;backdrop-filter:blur(5px)}
+.loginBanner{position:relative;display:flex;align-items:center;justify-content:space-between;overflow:hidden;padding:20px 25px;background:linear-gradient(112deg,#473ae4,#5a4ff8 58%,#8275ff);isolation:isolate}
+.loginBanner:before{content:"";position:absolute;z-index:-1;right:-55px;top:-87px;width:195px;height:195px;border-radius:50%;border:1px solid #ffffff38;box-shadow:0 0 0 22px #ffffff0e,0 0 0 45px #ffffff12,0 0 0 69px #ffffff0a}
+.loginBanner .ppayLogo{width:158px;height:42px}
+.loginBanner .ppayLogo img{width:178px;height:178px}
+.loginBox .loginClose{width:34px;height:34px;border-radius:50%;background:#ffffff24;color:white}
+.loginBox .loginClose:hover{background:#ffffff40}
+.loginBody{padding:26px clamp(20px,6vw,32px) 32px}
+.loginBody h2{font-size:26px;letter-spacing:-.8px}
+.loginBody p{font-size:15px;margin:5px 0 22px}
+.loginBody form{grid-template-columns:1fr;gap:19px;margin:0}
+.loginBody label{display:block;margin-bottom:7px;font-weight:650}
+.loginBody label span{color:var(--muted,#666e87);font-weight:400}
+.loginBody small{margin-top:6px;font-size:12px}
+.loginInput{position:relative;color:var(--muted,#777e99)}
+.loginInput>svg{position:absolute;top:15px;left:14px;pointer-events:none}
+.loginBox .loginInput input{padding:0 45px;height:50px;border-radius:12px;color:var(--text,#20223b);background:var(--soft,#fafaff)}
+.loginBox .loginInput input:focus{outline:0;border-color:#5a4ff8;box-shadow:0 0 0 4px #5a4ff81c}
+.loginInput .revealPass{position:absolute;top:5px;right:4px;height:40px;width:40px;color:inherit}
+.loginInput .revealPass.visible:after{content:"";position:absolute;width:23px;height:2px;background:currentColor;transform:rotate(45deg)}
+.loginBox .loginSubmit{min-height:50px;font-size:16px;font-weight:650;border-radius:12px;margin-top:4px;background:#5a4ff8;box-shadow:0 5px 13px #5a4ff82b}
+.loginBox .loginSubmit:hover{background:#493ede}
+.loginBox [role=alert]:empty{display:none}
+.loginBox [role=alert]{padding:10px 12px;border-radius:10px;font-size:14px;background:#e5344710}
 </style>
 <body><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button><button id="help" type="button" aria-haspopup="dialog"><span aria-hidden="true">?</span>Ayuda</button></nav></header>
 <main id="appMain" inert>

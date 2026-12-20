@@ -162,7 +162,7 @@ async function boot(){
   $('loginLink').remove()
   const role=adminRoute()
   const session=await authorize(role==='plus'?'Administración avanzada':'Administración',
-   role==='plus'?'Ingresá la contraseña de acceso completo.':'Ingresá la contraseña para gestionar desafíos y listas.',
+   role==='plus'?'Ingresá con tu contraseña de Admin+.':'Ingresá para gestionar desafíos y listas de clientes.',
    (password,username)=>api('admin-login',{password,role,username}),'Ingresar')
   if(!session||session.role!==role||adminRoute()!==role)return leaveAdmin()
   permissions=session.permissions||[]
@@ -564,34 +564,79 @@ form.onsubmit=e=>{e.preventDefault();flush()}
 form.finish=()=>{closing=true;flush()}
 form.unsaved=()=>dirty||writing
 }
+function loginMarkup(title,description){
+ const svg=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`
+ return `<div class="loginBanner">
+  <span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span>
+  <button type="button" class="plain loginClose" aria-label="Cancelar y volver al inicio">${svg('M6 6l12 12M18 6 6 18')}</button>
+ </div>
+ <div class="loginBody">
+  <h2 id="loginTitle">${esc(title)}</h2><p id="loginIntro">${esc(description)}</p>
+  <form>
+   ${adminRoute()==='admin'?`<div><label for="loginUser">Usuario <span>(opcional)</span></label>
+    <div class="loginInput">${svg('M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1')}
+    <input id="loginUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="nombre.apellido" aria-describedby="userHint" autofocus></div>
+    <small id="userHint">Para la cuenta principal, dejá este campo vacío.</small></div>`:''}
+   <div><label for="loginPass">Contraseña</label>
+    <div class="loginInput">${svg('M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2')}
+     <input id="loginPass" name="current" autocomplete="current-password" type="password" placeholder="Ingresá tu contraseña" required maxlength="256" ${adminRoute()==='plus'?'autofocus':''}>
+     <button type="button" class="plain revealPass" aria-label="Mostrar contraseña" aria-controls="loginPass">
+      ${svg('M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z')}
+     </button>
+    </div>
+   </div>
+   <div class="danger" role="alert"></div>
+   <button class="primary loginSubmit" type="submit">Ingresar ${svg('M4 12h16m-7-7 7 7-7 7')}</button>
+  </form>
+ </div>`
+}
 function authorize(title,description,action,submitText='Confirmar'){
  const box=document.createElement('dialog')
- box.className='accessBox'
- box.innerHTML=`<h2>${esc(title)}</h2><p class="fullText">${esc(description)}</p>
+ const login=submitText==='Ingresar'
+ box.className=login?'accessBox loginBox':'accessBox'
+ box.innerHTML=login?loginMarkup(title,description):`<h2>${esc(title)}</h2><p class="fullText">${esc(description)}</p>
  <form><label class="wide">Contraseña actual<input name="current" autocomplete="current-password" type="password" required maxlength="256"></label>
 
  <div class="wide danger" role="alert"></div><div class="row between wide"><button type="button">Cancelar</button><button class="primary" type="submit">${esc(submitText)}</button></div></form>`
  if(submitText==='Eliminar mes')box.querySelector('[type=submit]').className='destructive'
- if(submitText==='Ingresar'&&adminRoute()==='admin')box.querySelector('form').insertAdjacentHTML('afterbegin','<label class="wide">Usuario (opcional)<input name="username" autocomplete="username" maxlength="40" placeholder="Dejá vacío para la cuenta principal"></label>')
  document.body.append(box)
  const form=box.querySelector('form'),error=box.querySelector('[role=alert]')
+ const submit=form.querySelector('[type=submit]')
+ const original=submit.innerHTML
+ if(login){
+  box.setAttribute('aria-labelledby','loginTitle')
+  box.setAttribute('aria-describedby','loginIntro')
+  const toggle=box.querySelector('.revealPass')
+  toggle.onclick=()=>{
+   const input=form.elements.current,visible=input.type==='password'
+   input.type=visible?'text':'password'
+   toggle.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña')
+   toggle.classList.toggle('visible',visible)
+  }
+  form.oninput=()=>{error.textContent=''}
+ }
  let busy=false
  return new Promise(resolve=>{
   box.oncancel=e=>{if(busy)e.preventDefault()}
   box.onclose=()=>{form.reset();box.remove();resolve(false)}
-  form.querySelector('[type=button]').onclick=()=>box.close()
+  box.querySelector(login?'.loginClose':'[type=button]').onclick=()=>box.close()
   form.onsubmit=async e=>{
    e.preventDefault()
    if(busy)return
    const {current}=form.elements
-   busy=true;error.textContent='Verificando…'
-   for(const b of form.querySelectorAll('button'))b.disabled=true
+   busy=true
+   if(login){
+    error.textContent=''
+    submit.textContent='Ingresando…'
+    if(current.type==='text')box.querySelector('.revealPass').click()
+   }else error.textContent='Verificando…'
+   for(const b of box.querySelectorAll('button'))b.disabled=true
    try{
     const result=await action(current.value,form.elements.username?.value.trim()||'')
     resolve(result);box.close()
    }catch(e){
     error.textContent=cloudMessage(e);current.value='';current.focus()
-   }finally{busy=false;for(const b of form.querySelectorAll('button'))b.disabled=false}
+   }finally{busy=false;if(login)submit.innerHTML=original;for(const b of box.querySelectorAll('button'))b.disabled=false}
   }
   box.showModal()
  })
