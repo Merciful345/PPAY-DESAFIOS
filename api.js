@@ -146,7 +146,7 @@ async function request(path,body){
   if(!cfg.login_required)return {login_required:false}
   check(management||!cfg.maintenance,403)
   if(body.next!==undefined)return panel.personalPassword(user,body)
-  return {login_required:true,actor:user.actor}
+  return {login_required:true,actor:user.actor,profile:body.detail?await panel.profile(user.actor):undefined}
  }
  let role
  if(management){

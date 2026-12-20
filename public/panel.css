@@ -37,3 +37,25 @@ nav #profileButton svg{display:block;width:100%;height:100%}
 #myAccount [role=status]:empty{display:none}
 #profileExit{justify-self:start;padding:0}
 @media(max-width:670px){nav #profileButton,nav:has(#benefits) #profileButton{order:2;width:34px;height:34px}nav:has(#profileButton) .row img{max-width:36vw;object-fit:contain}}
+#grid td.empty{padding:24px 12px;white-space:normal}
+.emptyPanel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+.emptyPanel img{width:min(210px,70%);height:auto}
+.emptyPanel h3{font-size:20px;letter-spacing:-.45px;margin:0}
+.emptyPanel p{margin:5px 0;font-size:15px}
+.emptyPanel button{margin:6px auto 0}
+@media(min-width:650px){
+ #matches .emptyPanel{flex-direction:row;gap:24px;text-align:left}
+ #matches .emptyPanel img{width:156px}
+ #matches .emptyPanel button{margin:0;padding-left:0}
+}
+#modal:has(#myAccount){width:min(480px,94%)}
+#myAccount .profileHead{background:linear-gradient(110deg,#837aff28,#837aff0c);padding:18px;border-radius:16px}
+#myAccount .profileHead svg{height:68px;width:68px}
+#myAccount .profileHead b{font-size:20px;letter-spacing:-.4px}
+#myAccount .profileHead small{font-weight:600;color:var(--accent,#5146ca)}
+.dark #myAccount .profileHead small{color:#c9c2ff}
+.profileData{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0;border-bottom:1px solid #8587aa40;padding:0 4px 18px}
+.profileData div:last-child{grid-column:1/-1}
+.profileData dt{font-size:13px;color:var(--muted,#636780)}
+.profileData dd{margin:3px 0 0;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+#accountEditor input[name=employee_code],#mainProfile input[name=employee_code]{text-transform:uppercase}

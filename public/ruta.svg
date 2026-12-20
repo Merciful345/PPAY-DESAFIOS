@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200">
+ <path fill="#eae8ff" d="M41 138C12 78 78 74 112 39s92-33 116 10 56 49 32 94c-28 54-197 46-219-5"/>
+ <ellipse cx="150" cy="176" rx="104" ry="8" fill="#bcb5fc"/>
+ <path fill="#ffb72e" d="M49 66q1 11 11 12-10 1-11 12-2-11-11-12 9-1 11-12M245 117q2 9 9 10-7 2-9 10-1-8-9-10 8-1 9-10"/>
+ <path fill="#9388fa" d="M80 33q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10"/>
+ <g fill="#b0a8fe"><circle cx="250" cy="82" r="4"/><circle cx="57" cy="142" r="5"/><circle cx="202" cy="22" r="3"/></g>
+ <path fill="#6555e8" d="M78 174q4-64 56-66h30q50 4 56 66Z"/>
+ <path fill="#463ac4" d="M89 175l26-38 60-2 32 40Z"/>
+ <path fill="#efa27e" d="M136 94h27v17q-12 21-27 0Z"/>
+ <g transform="rotate(-9 150 76)">
+  <g fill="#ffc399"><circle cx="111" cy="79" r="9"/><circle cx="189" cy="79" r="9"/></g>
+  <rect x="111" y="30" width="78" height="79" rx="36" fill="#ffcea6"/>
+  <path fill="#292450" d="M112 83q-21-57 26-57 28-11 46 5l8-3-2 11q14 9-2 44l-7-27q-23 17-59 10l-6-3Z"/>
+  <path fill="#484172" d="M120 52q6-21 40-19-29 5-40 19"/>
+  <path fill="#ffaf8c" d="M125 86a6 3 0 1 0 1 0m47 0a6 3 0 1 0 1 0"/>
+  <g fill="#292450"><circle cx="137" cy="79" r="4"/><circle cx="165" cy="79" r="4"/></g>
+  <path d="M144 95q6 -5 12 0" fill="none" stroke="#a34e48" stroke-width="4" stroke-linecap="round"/>
+ </g>
+ <path stroke="#5a4ff8" stroke-width="7" stroke-linecap="round" d="M211 45q5-14 16-6t-4 17l-2 5" fill="none"/><circle fill="#5a4ff8" cx="219" cy="73" r="4"/>
+ <path fill="#fff" stroke="#a69ef6" stroke-width="3" stroke-linejoin="round" d="M92 123l38-9 40 10 38-9v54l-38 9-40-10-38 9Z"/>
+ <path fill="#c4bcff" d="M130 116l40 10v50l-40-10Z"/>
+ <path d="M109 155q4-31 31-12t46-3" stroke="#5a4ff8" stroke-width="3" stroke-dasharray="5 4" fill="none"/>
+ <path d="M186 146q-20-22 0-23 20 1 0 23" fill="#ff795d"/><circle cx="186" cy="132" r="4" fill="white"/>
+ <g fill="#ffcea6"><rect x="82" y="140" width="22" height="26" rx="10" transform="rotate(-15 93 153)"/><rect x="196" y="140" width="22" height="26" rx="10" transform="rotate(15 207 153)"/></g>
+</svg>

@@ -38,11 +38,24 @@ function watchAdminProfile(){
  setInterval(refreshAdminProfile,30000)
  window.addEventListener('focus',refreshAdminProfile)
 }
-function openProfile(actor){
+const profileFields={full_name:'Nombre y apellido',employee_code:'Usuario corporativo',position_name:'Puesto',team:'Equipo',supervisor:'Supervisor'}
+async function openProfile(actor){
+ show('Mi cuenta','<p id="profileLoading">Cargando perfil…</p>')
+ const waiting=$('profileLoading')
+ let profile
+ try{
+  const state=await api('account',{detail:true})
+  if(!waiting.isConnected||!$('modal').open)return
+  if(!state.login_required||state.actor!==actor){$('modal').close();syncProfile({});return}
+  profile=state.profile
+ }catch(e){waiting.textContent=e.message;return}
  const role=isPlus()?'Admin+':canManage()?'Administración':'Consulta'
- const name=actor.startsWith('/')?'Cuenta principal':actor
+ const login=actor.startsWith('/')?'Cuenta principal':actor
+ const name=profile.full_name||login
+ const info=[['Usuario corporativo',profile.employee_code],['Inicio de sesión',login],['Puesto',profile.position_name],['Equipo',profile.team],['Supervisor',profile.supervisor]]
  show('Mi cuenta',`<div id="myAccount">
  <div class="row profileHead">${portrait}<div><b>${esc(name)}</b><small>${role}</small></div></div>
+ <dl class="profileData">${info.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value||'Sin asignar')}</dd></div>`).join('')}</dl>
  <div class="row between"><label for="myTheme">Tema en este navegador</label><select id="myTheme"><option value="light">Claro</option><option value="dark">Oscuro</option></select></div>
  ${actor==='/admin'?'':`<details><summary>Cambiar contraseña</summary>
  <form><label class="wide">Contraseña actual<input name="current" type="password" required maxlength="256" autocomplete="current-password"></label>
@@ -188,7 +201,7 @@ function mountPanel(){
   submit.disabled=true
   try{
    await api('panel-change',payload)
-   if(payload.kind==='site-access')await refreshAdminProfile()
+   if(payload.kind==='site-access'||payload.kind==='profile')await refreshAdminProfile()
    if($('modal').open)$('modal').close()
    await open(page,'Cambios guardados')
   }catch(e){
@@ -196,11 +209,16 @@ function mountPanel(){
    else $('err').textContent=e.message
   }finally{submit.disabled=false}
  }
- function account(a){
+ function profileInputs(profile={}){
+  return Object.entries(profileFields).map(([key,label])=>`<label ${key==='full_name'?'class="wide"':''}>${label}<input name="${key}" autocomplete="off" value="${esc(profile[key]||'')}" ${key==='employee_code'?'placeholder="U12345" pattern="[uU][0-9]{5}" maxlength="6" title="U seguida de cinco números"':'maxlength="100"'}></label>`).join('')
+ }
+ const readProfile=form=>Object.fromEntries(Object.keys(profileFields).map(key=>[key,form.elements[key].value.trim()]))
+ function account(a,profile){
   const enabled=a?.enabled??true
-  show(a?'Editar administrador':'Nuevo administrador','<form id="accountEditor">'+
-   '<label class="wide">Usuario<input required name="username" maxlength="40" pattern="[a-z0-9_.\\-]{3,40}" autocomplete="off" placeholder="nombre.apellido" '+(a?'readonly value="'+esc(a.name)+'"':'')+'></label>'+
+  show(a?'Editar usuario':'Nuevo usuario','<form id="accountEditor">'+
+   '<label class="wide">Usuario de inicio de sesión<input required name="username" maxlength="40" pattern="[a-z0-9_.\\-]{3,40}" autocomplete="off" placeholder="nombre.apellido" '+(a?'readonly value="'+esc(a.name)+'"':'')+'></label>'+
    '<label class="wide">'+(a?'Nueva contraseña (opcional)':'Contraseña')+'<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" placeholder="Mínimo 12 caracteres" '+(a?'':'required')+'></label>'+
+   profileInputs(profile)+
    Object.entries(rights).map(([k,v])=>'<label class="wide plusCheck"><input type="checkbox" name="'+k+'" '+(a?.permissions.includes(k)?'checked':'')+'>'+v+'</label>').join('')+
    '<label class="wide plusCheck"><input name="enabled" type="checkbox" '+(enabled?'checked':'')+'>Cuenta habilitada</label><small class="wide">Sin permisos, la cuenta es de solo consulta. Al editarla se cierran sus sesiones.</small><button class="primary wide">Guardar cuenta</button></form>')
   const f=$('accountEditor')
@@ -208,7 +226,7 @@ function mountPanel(){
   f.elements.edit.onchange=()=>{if(!f.elements.edit.checked)f.elements.ids.checked=false}
   f.onsubmit=e=>{
    e.preventDefault()
-   save({kind:'account',create:!a,name:f.elements.username.value,password:f.elements.password.value,enabled:f.elements.enabled.checked,permissions:Object.keys(rights).filter(k=>f.elements[k].checked)},f)
+   save({kind:'account',profile:readProfile(f),create:!a,name:f.elements.username.value,password:f.elements.password.value,enabled:f.elements.enabled.checked,permissions:Object.keys(rights).filter(k=>f.elements[k].checked)},f)
   }
  }
  let inboxPage=0
@@ -254,9 +272,16 @@ function mountPanel(){
     $('manageNow').onclick=close
    }
    if(page===1){
-    area.innerHTML+=card('Cuentas de administración','<p>Asigná permisos individuales a cada administrador. Las cuentas principales se conservan por separado.</p>'+button('newAccount','Nuevo administrador')+table(['Usuario','Estado','Permisos',''],s.accounts.map((a,i)=>[esc(a.name),a.enabled?'Habilitado':'Deshabilitado',a.permissions.map(k=>rights[k]).join(' · ')||'Solo lectura','<button data-user="'+i+'">Editar</button>'])))
+    const byName=name=>s.profiles.find(p=>p.actor===name)
+    area.innerHTML+=card('Usuarios','<p>Asigná permisos individuales a cada administrador. Las cuentas principales se conservan por separado.</p>'+button('newAccount','Nuevo usuario')+table(['Usuario','Estado','Permisos',''],s.accounts.map((a,i)=>[esc(a.name)+'<small>'+esc([byName(a.name)?.full_name,byName(a.name)?.employee_code].filter(Boolean).join(' · '))+'</small>',a.enabled?'Habilitado':'Deshabilitado',a.permissions.map(k=>rights[k]).join(' · ')||'Solo lectura','<button data-user="'+i+'">Editar</button>'])))
     $('newAccount').onclick=()=>account()
-    area.querySelectorAll('[data-user]').forEach(b=>b.onclick=()=>account(s.accounts[+b.dataset.user]))
+    area.querySelectorAll('[data-user]').forEach(b=>b.onclick=()=>{const a=s.accounts[+b.dataset.user];account(a,byName(a.name))})
+    area.insertAdjacentHTML('beforeend',card('Cuentas principales',table(['Cuenta','Nombre','Usuario corporativo',''],['/admin','/plus'].map(key=>[key==='/plus'?'Admin+':'Administración',esc(byName(key)?.full_name||'—'),esc(byName(key)?.employee_code||'—'),'<button data-main="'+key+'">Editar perfil</button>']))))
+    area.querySelectorAll('[data-main]').forEach(b=>b.onclick=()=>{
+     const name=b.dataset.main
+     show('Editar perfil · '+(name==='/plus'?'Admin+':'Administración'),'<form id="mainProfile">'+profileInputs(byName(name))+'<button class="primary wide">Guardar perfil</button></form>')
+     $('mainProfile').onsubmit=e=>{e.preventDefault();save({kind:'profile',name,profile:readProfile(e.target)},e.target)}
+    })
    }
    if(page===2){
     const daily={},hours=Array(24).fill(0)

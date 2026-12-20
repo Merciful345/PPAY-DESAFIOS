@@ -70,6 +70,23 @@ function permit(user,path,body){
  const right={'/book-source':'import','/workbook':'import','/stats':'stats','/list':'ids','/remove-id':'ids'}[path]
  requireValue(right&&can(right),403)
 }
+async function profile(actor){
+ return (await db.query('select * from ppay_panel.profiles where actor=$1',[actor])).rows[0]||{}
+}
+async function saveProfile(c,actor,data){
+ requireValue(data&&typeof data==='object')
+ const values=['full_name','employee_code','team','position_name','supervisor'].map(key=>{
+  const v=data[key]??''
+  requireValue(typeof v==='string'&&v.length<=100)
+  return v.trim()
+ })
+ values[1]=values[1].toUpperCase()||null
+ requireValue(!values[1]||/^U[0-9]{5}$/.test(values[1]))
+ try{
+  await c.query(`insert into ppay_panel.profiles(actor,full_name,employee_code,team,position_name,supervisor)
+   values($1,$2,$3,$4,$5,$6) on conflict(actor) do update set full_name=$2,employee_code=$3,team=$4,position_name=$5,supervisor=$6`,[actor,...values])
+ }catch(e){if(e.code==='23505')throw Object.assign(Error('Código duplicado'),{status:409,publicMessage:'Ese usuario U ya está asignado a otra cuenta.'});throw e}
+}
 async function personalPassword(user,{current,next}){
  if(user.level==='plus')return change(user,{kind:'plus-password',current,next})
  requireValue(!user.actor.startsWith('/'),403)
@@ -99,6 +116,10 @@ async function change(user,body){
    await c.query("insert into ppay_panel.accounts(name,pass,permissions) values('/plus',$1,$2) on conflict(name) do update set pass=excluded.pass,updated=now()",[access.encode(next),rights])
    await c.query("delete from ppay_panel.sessions where level='plus' and id<>$1",[user.id])
    await audit(c,user,'Contraseña de Admin+ actualizada')
+  }else if(body.kind==='profile'){
+   requireValue(['/admin','/plus'].includes(body.name))
+   await saveProfile(c,body.name,body.profile)
+   await audit(c,user,'Perfil actualizado',body.name)
   }else if(body.kind==='account'){
    const {name,enabled,permissions,password,create}=body
    requireValue(typeof name==='string'&&/^[a-z0-9_.-]{3,40}$/.test(name)&&!['admin','plus'].includes(name))
@@ -110,6 +131,7 @@ async function change(user,body){
     'insert into ppay_panel.accounts(name,pass,enabled,permissions) values($1,$2,$3,$4) on conflict do nothing':
     'update ppay_panel.accounts set pass=coalesce($2,pass),enabled=$3,permissions=$4,updated=now() where name=$1',args)
    requireValue(result.rowCount,409)
+   if(body.profile!==undefined)await saveProfile(c,name,body.profile)
    await c.query('delete from ppay_panel.sessions where account=$1',[name])
    await audit(c,user,create?'Alta de administrador':enabled?'Edición de administrador':'Administrador deshabilitado',name)
   }else if(body.kind==='revoke'){
@@ -169,14 +191,15 @@ async function dashboard(user){
  const start=Date.now()
  const settings=await config()
  const latency=Date.now()-start
- const [accounts,sessions,events,hours,hits]=await Promise.all([
+ const [accounts,sessions,events,hours,hits,profiles]=await Promise.all([
   rows("select name,enabled,permissions,updated from ppay_panel.accounts where name<>'/plus' order by name"),
   rows("select id,coalesce(account,'/'||level) || case when viewer then ' · Consulta' else '' end actor,created,expires from ppay_panel.sessions where expires>now() order by created desc"),
   rows('select * from ppay_panel.events order by stamp desc limit 150'),
   rows("select to_char(hour,'YYYY-MM-DD HH24') as hour,total,misses from ppay_panel.metrics where hour>=date_trunc('day',now() at time zone 'America/Argentina/Buenos_Aires')-interval '29 days' order by hour"),
-  rows("select code,sum(total)::int total from ppay_panel.hits where day>=(now() at time zone 'America/Argentina/Buenos_Aires')::date-29 group by code order by total desc limit 10")
+  rows("select code,sum(total)::int total from ppay_panel.hits where day>=(now() at time zone 'America/Argentina/Buenos_Aires')::date-29 group by code order by total desc limit 10"),
+  rows('select * from ppay_panel.profiles')
  ])
- return {settings,latency,accounts,sessions,events,hours,hits,current:user.id}
+ return {settings,latency,profiles,accounts,sessions,events,hours,hits,current:user.id}
 }
 async function metric(keys){
  await db.query(`with t as (select now() at time zone 'America/Argentina/Buenos_Aires' as dt),
@@ -185,4 +208,4 @@ async function metric(keys){
  insert into ppay_panel.hits select distinct dt::date,concat(d.datos->>'period',' · ',d.datos->>'code'),1 from t,desafios_ppay.desafios d join desafios_ppay.lanzamientos l on d.clave=l.desafio
  where l.clave=any($1::uuid[]) on conflict(day,code) do update set total=hits.total+1`,[keys,keys.length?0:1])
 }
-module.exports={audit,login,session,permit,change,config,dashboard,metric,personalPassword,suggest,suggestions}
+module.exports={audit,login,session,permit,change,config,dashboard,metric,personalPassword,suggest,suggestions,profile}

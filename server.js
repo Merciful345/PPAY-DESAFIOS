@@ -15,8 +15,14 @@ const server = http.createServer((req, res) => {
     res.writeHead(302, {Location: '/#' + admin, 'Cache-Control':'no-store'});
     return res.end();
   }
-  const file = route === '/' || route === '/index.html' ? 'index.html' : route === '/panel.css' ? 'panel.css' : route === '/panel.js' ? 'panel.js' : route === '/informe.js' ? 'informe.js' : route === '/beneficios.js' ? 'beneficios.js' : route === '/app.js' ? 'app.js' : route === '/favicon.svg' ? 'favicon.svg' : route === '/ppay.svg' ? 'ppay.svg' : route === '/TPlogo2025.svg' ? 'TPlogo2025.svg' : null;
-  if (!file) return res.writeHead(404).end();
+  const illustration = ['/ruta.svg','/busqueda.svg','/calendario.svg','/404.html'].includes(route)
+  const file = illustration ? route.slice(1) : route === '/' || route === '/index.html' ? 'index.html' : route === '/panel.css' ? 'panel.css' : route === '/panel.js' ? 'panel.js' : route === '/informe.js' ? 'informe.js' : route === '/beneficios.js' ? 'beneficios.js' : route === '/app.js' ? 'app.js' : route === '/favicon.svg' ? 'favicon.svg' : route === '/ppay.svg' ? 'ppay.svg' : route === '/TPlogo2025.svg' ? 'TPlogo2025.svg' : null;
+  if (!file) {
+    if (!req.headers.accept?.includes('text/html')) return res.writeHead(404).end()
+    return fs.readFile(path.join(__dirname,'public','404.html'),(err,html)=>{
+      res.writeHead(404,{'Content-Type':'text/html; charset=utf-8'}).end(err?'Página no encontrada':html)
+    })
+  }
   fs.readFile(path.join(__dirname, 'public', file), (err, bytes) => {
     if (err) return res.writeHead(500).end();
     res.writeHead(200, {

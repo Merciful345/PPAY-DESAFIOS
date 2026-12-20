@@ -453,7 +453,19 @@ if(adminToken){
   if(perm&&!allowed(perm))b.remove()
  }
 }
-if(!rows.length)$('grid').innerHTML='<tr><td class="empty">'+($('query').value||$('filter').value?'No hay resultados para estos filtros.':mode?'Todavía no hay lanzamientos.':adminToken?'Creá tu primer desafío para empezar.':'No hay desafíos para este mes.')+'</td></tr>'
+if(!rows.length){
+ const filtered=$('query').value.trim()||$('filter').value
+ const title=filtered?'No encontramos coincidencias':mode?'Todavía no hay lanzamientos':'Este mes todavía no tiene desafíos'
+ $('grid').innerHTML='<tr><td class="empty">'+emptyPanel(filtered?'busqueda':'calendario',title,filtered?'Probá con otro código, nombre o estado.':'',filtered?'Limpiar filtros':'Ver otros meses')+'</td></tr>'
+ $('grid').querySelector('button').onclick=()=>{
+  if(!filtered)return $('home').click()
+  $('query').value=$('filter').value=''
+  render()
+ }
+}
+}
+function emptyPanel(image,title,hint,action){
+ return `<div class="emptyPanel"><img src="${image}.svg" alt=""><div><h3>${title}</h3>${hint?'<p>'+hint+'</p>':''}<button type="button" class="plain link">${action}</button></div></div>`
 }
 function detail(i){
   const d=data[i], state=status(d)
@@ -914,9 +926,13 @@ async function lookupClient(refresh=false) {
   }
   let matches;results.textContent='Buscando…';try{matches=await clientMatches(data,id,refresh)}catch{if(token===sequence)results.textContent='No se pudo consultar la lista.';return}if(token!==sequence)return
   if (!matches.length) {
-    results.textContent = data.some(d => d.runs.length)
-      ? 'El ID '+id+' no figura en las listas de participantes cargadas.'
-      : 'Todavía no hay listas cargadas. Agregá un lanzamiento con los IDs habilitados.'
+    const loaded=data.some(d=>d.runs.length)
+    results.innerHTML=emptyPanel(loaded?'busqueda':'calendario',loaded?'Sin desafíos para este ID':'Todavía no hay listas cargadas',loaded?'Verificá el ID. No figura en las listas disponibles.':'La consulta estará disponible cuando se carguen los participantes.','Volver al buscador')
+    results.querySelector('button').onclick=()=>{
+      results.replaceChildren()
+      $('clientId').focus()
+      $('clientId').select()
+    }
     return
   }
   const current=date().slice(0,7)
@@ -1006,6 +1022,7 @@ async function api(path,body={}){
  if(path==='workbook'&&!res.ok&&res.status!==401){const error=await res.json();throw Error(error.message||'No se pudo completar la importación. Volvé a revisar la URL.')}
  if(res.status===413)throw Error('El archivo supera el límite de carga del servidor. Usá Importar por URL o cargalo en la versión local.')
  if(res.status===401)throw Error('Contraseña incorrecta.')
+ if(res.status===409&&path==='panel-change')throw Error((await res.json()).message||'La cuenta ya existe o cambió. Actualizá la página e intentá de nuevo.')
  if(res.status===429)throw Error('Hay muchos envíos. Volvé a intentar en un minuto.')
  if(res.status===423)throw Error('Solo se admite una lista por desafío.')
  if(res.status===404)throw Error('El ID no figura en este desafío.')
@@ -1217,4 +1234,6 @@ if(['#/catalogo','#/lanzamientos'].includes(location.hash)){
  home=false;mode=location.hash==='#/lanzamientos'
  history.replaceState(null,'',location.pathname)
 }
-boot()
+if(location.hash.startsWith('#/')&&!['#/','#/beneficios','#/calculadora'].includes(location.hash)&&!adminRoute()){
+ location.replace('/404.html')
+}else boot()
