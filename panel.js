@@ -27,9 +27,15 @@ async function login({username='',role,password}){
   access.encode('invalid')
   requireValue(false,401)
  }
- access.verify(password,account||role)
+ if(role!=='plus')access.verify(password,account||role)
  const token=crypto.randomBytes(32).toString('hex')
  return transaction(async c=>{
+  if(role==='plus'){
+   // Serializar el primer cambio con los ingresos que aún usan la clave inicial.
+   await c.query('select pg_advisory_xact_lock_shared(81745219)')
+   const {rows:[saved]}=await c.query("select pass from ppay_panel.accounts where name='/plus'")
+   access.verify(password,saved||role)
+  }
   await c.query('delete from ppay_panel.sessions where expires<=now()')
   if(name)requireValue((await c.query('select name from ppay_panel.accounts where name=$1 and enabled and pass=$2 for share',[name,account.pass])).rowCount,401)
   await c.query('insert into ppay_panel.sessions(id,digest,level,account) values($1,$2,$3,$4)',[crypto.randomUUID(),hash(token),role,name||null])
@@ -40,7 +46,7 @@ async function login({username='',role,password}){
 async function session(token){
  requireValue(typeof token==='string'&&/^[0-9a-f]{64}$/.test(token),403)
  const {rows:[user]}=await db.query(`select s.id,s.level,coalesce(s.account,'/'||s.level) actor,a.pass,a.permissions
-  from ppay_panel.sessions s left join ppay_panel.accounts a on a.name=s.account
+  from ppay_panel.sessions s left join ppay_panel.accounts a on a.name=case when s.level='plus' then '/plus' else s.account end
   where digest=$1 and expires>now() and (account is null or a.enabled)`,[hash(token)])
  requireValue(user,403)
  user.permissions??=rights
@@ -62,7 +68,17 @@ function permit(user,path,body){
 async function change(user,body){
  requireValue(user.level==='plus',403)
  return transaction(async c=>{
-  if(body.kind==='account'){
+  if(body.kind==='plus-password'){
+   const {current,next}=body
+   requireValue(typeof next==='string'&&next.trim().length>=12&&next.length<=256&&next!==current)
+   await c.query('select pg_advisory_xact_lock(81745219)')
+   const {rows:[saved]}=await c.query("select pass from ppay_panel.accounts where name='/plus'")
+   access.verify(current,saved||'plus')
+   requireValue((await c.query("select id from ppay_panel.sessions where id=$1 and level='plus' and expires>now()",[user.id])).rowCount,403)
+   await c.query("insert into ppay_panel.accounts(name,pass,permissions) values('/plus',$1,$2) on conflict(name) do update set pass=excluded.pass,updated=now()",[access.encode(next),rights])
+   await c.query("delete from ppay_panel.sessions where level='plus' and id<>$1",[user.id])
+   await audit(c,user,'Contraseña de Admin+ actualizada')
+  }else if(body.kind==='account'){
    const {name,enabled,permissions,password,create}=body
    requireValue(typeof name==='string'&&/^[a-z0-9_.-]{3,40}$/.test(name)&&!['admin','plus'].includes(name))
    requireValue(typeof enabled==='boolean'&&Array.isArray(permissions)&&permissions.every(x=>rights.includes(x)))
@@ -104,7 +120,7 @@ async function dashboard(user){
  const settings=await config()
  const latency=Date.now()-start
  const [accounts,sessions,events,hours,hits]=await Promise.all([
-  rows('select name,enabled,permissions,updated from ppay_panel.accounts order by name'),
+  rows("select name,enabled,permissions,updated from ppay_panel.accounts where name<>'/plus' order by name"),
   rows("select id,coalesce(account,'/'||level) actor,created,expires from ppay_panel.sessions where expires>now() order by created desc"),
   rows('select * from ppay_panel.events order by stamp desc limit 150'),
   rows("select to_char(hour,'YYYY-MM-DD HH24') as hour,total,misses from ppay_panel.metrics where hour>=date_trunc('day',now() at time zone 'America/Argentina/Buenos_Aires')-interval '29 days' order by hour"),

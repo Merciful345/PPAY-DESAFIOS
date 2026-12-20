@@ -155,7 +155,22 @@ function mountPanel(){
     }
    }
    if(page===8){
+    area.innerHTML+=card('Contraseña de Admin+',`<form id="plusPassword">
+     <label class="wide">Contraseña actual<input name="current" type="password" autocomplete="current-password" required maxlength="256"></label>
+     <label>Nueva contraseña<input name="next" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+     <label>Repetí la nueva contraseña<input name="repeat" type="password" autocomplete="new-password" required minlength="12" maxlength="256"></label>
+     <small class="wide">Usá una frase de al menos 12 caracteres. El cambio se aplica en local y en línea. Las demás sesiones de Admin+ se cerrarán.</small>
+     <button class="primary">Cambiar contraseña</button><span class="wide" role="status"></span></form>`)
     area.innerHTML+=card('Sesiones vigentes',table(['Cuenta','Ingreso','Vencimiento',''],s.sessions.map(r=>[esc(r.actor),dateTime(r.created),dateTime(r.expires),r.id===s.current?'Esta sesión':'<button data-revoke="'+esc(r.id)+'">Cerrar sesión</button>'])))
+    $('plusPassword').onsubmit=e=>{
+     e.preventDefault()
+     const form=e.target,fields=form.elements,msg=form.querySelector('[role=status]')
+     const current=fields.current.value,next=fields.next.value
+     if(next.trim().length<12)return msg.textContent='Usá al menos 12 caracteres.'
+     if(next!==fields.repeat.value)return msg.textContent='Las contraseñas nuevas no coinciden.'
+     if(current===next)return msg.textContent='Elegí una contraseña distinta de la actual.'
+     return save({kind:'plus-password',current,next},form)
+    }
     area.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=()=>{if(confirm('¿Cerrar esta sesión?'))save({kind:'revoke',id:b.dataset.revoke},b.parentElement)})
    }
   }catch(e){if(key===nonce)area.textContent=cloudMessage(e)}

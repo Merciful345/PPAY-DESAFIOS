@@ -569,7 +569,7 @@ function lock(value){
   for(const el of form.querySelectorAll('input,textarea,button,select'))el.disabled=value
   $('pick').disabled=value||!!r
   if(!value)range()
-  if(count&&r)$('range').textContent=data[Number($('pick').value)].code+' · Ya tiene una lista. Para cambiarla necesitás la contraseña.'
+  if(count&&r)$('range').textContent=data[Number($('pick').value)].code+' · Ya tiene una lista. Elegí si querés agregar IDs o reemplazarla.'
   submit.disabled=value
   $('prevPage').disabled=value||page===0
   $('nextPage').disabled=value||(page+1)*100>=count
@@ -905,14 +905,9 @@ async function saveCloud(next,update,keepOpen=false){
   const records=next.filter(d=>!data.includes(d)).map(d=>({...d,uid:d.uid||crypto.randomUUID(),runs:d.runs.map(({key,day,count})=>({key,day,count}))}))
   const removed=data.filter(d=>!next.some(x=>x.uid===d.uid)).map(d=>d.uid)
   const payload={delta:true,records,revision,uploads:update?{[update.key]:update.chunks}:{},removed}
-  const original=update&&data.find(d=>d.uid===records[0]?.uid)
-  const needsKey=removed.length||original?.runs.length||original?.hadList
-  const result=needsKey?await authorize(removed.length?'Eliminar desafío':'Modificar lista de IDs',removed.length?'Confirmá con tu contraseña para eliminar el desafío y sus participantes.':'Se actualizará la única lista de '+original.code+' con '+records[0].runs[0].count.toLocaleString('es-AR')+' IDs únicos. Se conservarán solo los IDs de la lista resultante.',async password=>{
-    await api('verify',{password})
-    return password
-  }):null
-  if(needsKey&&!result)throw Error('Operación cancelada. No se guardaron cambios.')
-  const response=await api('save',{...payload,password:result||undefined})
+  const response=removed.length?await authorize('Eliminar desafío','Confirmá con tu contraseña para eliminar el desafío y sus participantes.',
+   password=>api('save',{...payload,password}),'Eliminar desafío'):await api('save',payload)
+  if(!response)throw Error('Operación cancelada. No se guardaron cambios.')
   revision=response.revision;data=next
   refreshUsage()
   render();storageBar()
