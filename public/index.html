@@ -183,6 +183,25 @@ dialog.reportDialog{width:min(1260px,97vw);padding:20px}
 .resultHistory>summary::marker{color:#746bff}
 .resultHistory>summary .count{margin-left:8px}
 .resultHistory[open]>summary{border-bottom:1px solid var(--line,#dedff0)}
+.catalogSwitch.row{width:auto;gap:3px;padding:3px;border:1px solid var(--line,#dedfea);background:var(--soft,#f6f7fc);border-radius:12px}
+.catalogSwitch .plain{width:37px;height:36px;padding:0;border-radius:9px}
+.catalogSwitch .plain[aria-pressed=true]{color:white;background:#5a4ff8;box-shadow:0 2px 5px #453aca22}
+#catalogTiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,305px),1fr));padding:0 22px 12px;gap:18px}
+#catalogTiles .catalogTile{position:relative;display:flex;flex-direction:column;min-width:0;aspect-ratio:1;min-height:min-content;padding:18px 18px 10px;border:1px solid var(--line,#dedff0);border-radius:17px;box-shadow:0 3px 12px #22205a07;overflow-wrap:anywhere}
+#catalogTiles .catalogTile:is(:hover,:focus-within){border-color:#938bff;box-shadow:0 5px 16px #5a4ff815}
+.catalogTile .openDetail{font-size:19px;font-weight:750}
+.catalogTile .openDetail:after{content:"";position:absolute;inset:0;border-radius:17px}
+.catalogTile h3,.tileReward b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.catalogTile h3{font-size:16px;line-height:1.35;margin:16px 0}
+.tileReward{margin-top:auto;background:var(--soft,#f2f1ff);padding:12px 14px;border-radius:12px;font-size:15px}
+.tileReward span{font-size:11px;text-transform:uppercase;letter-spacing:1px;font-weight:700;gap:6px;margin-bottom:5px;color:var(--accent,#5146ca)}
+.tileReward svg,.tileDates svg{width:16px;height:16px}
+.tileDates{font-size:14px;color:var(--muted,#59617e);margin:14px 0}
+.tileControls{border-top:1px solid var(--line,#eaeaf6);padding-top:7px}
+.tileControls .row{gap:2px}
+.tileControls button{position:relative;font-size:14px}
+.tileControls>button{padding-left:0}
+@media(max-width:670px){#catalogTiles{padding:0 12px 12px}.tools .catalogSwitch{flex:0 0 auto}.catalogTile .row{width:auto;flex-wrap:wrap}}
 </style>
 <body><header><nav><div class="row"><span class="ppayLogo"><img src="ppay.svg" alt="Personal Pay"></span></div><button id="home">Inicio</button><button id="catalog"></button><button id="launch"></button><button id="help" type="button" aria-haspopup="dialog"><span aria-hidden="true">?</span>Ayuda</button></nav></header>
 <main id="appMain" inert>

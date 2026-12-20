@@ -361,12 +361,67 @@ function listLabel(d,r){return r.day?fmt(r.day):'Lista de IDs'}
 const status=(d,r)=>(date()<d.start||date()<r?.day)?'Programado':date()>d.end?'Finalizado':'Activo'
 function percent(d){return d.pct==null||d.pct===''?'N/A':esc(d.pct)+'%'}
 function amount(d){return d.cap==null||d.cap===''?'N/A':'$'+Number(d.cap).toLocaleString('es-AR')}
+let cardView=false
+try{cardView=localStorage.getItem('ppay.catalogView')==='cards'}catch{}
+const layoutSwitch=document.createElement('div')
+layoutSwitch.className='catalogSwitch row'
+layoutSwitch.setAttribute('role','group')
+layoutSwitch.setAttribute('aria-label','Vista del catálogo')
+paths.table='M3 4h18v16H3zM3 9h18M3 14h18M9 4v16'
+for(const [cards,title,symbol] of [[false,'Ver como tabla','table'],[true,'Ver como tarjetas','grid']]){
+ const b=document.createElement('button')
+ b.className='plain'
+ b.title=title
+ b.setAttribute('aria-label',title)
+ b.innerHTML=icon(symbol)
+ b.onclick=()=>{
+  cardView=cards
+  try{localStorage.setItem('ppay.catalogView',cards?'cards':'table')}catch{}
+  render()
+ }
+ layoutSwitch.append(b)
+}
+$('filter').after(layoutSwitch)
+const tiles=document.createElement('div')
+tiles.id='catalogTiles'
+$('grid').parentElement.after(tiles)
+function catalogTile({d,i,state}){
+ const bonus=[percent(d)==='N/A'?'':percent(d),amount(d)==='N/A'?'':'Tope '+amount(d)].filter(Boolean).join(' · ')
+ return `<article class="catalogTile">
+  <div class="row between"><div class="row"><span class="icon">${icon('flag')}</span>
+   <div><button class="openDetail" onclick="detail(${i})" aria-label="Ver detalle de ${esc(d.code)}">${esc(d.code)}</button>
+   <small>CRM ${esc(d.id||'N/A')}${d.demo?' · Ejemplo':''}</small></div></div>
+   <span class="badge ${state}">${state}</span></div>
+  <h3>${esc(d.name)}</h3>
+  <div class="tileReward"><span class="row">${icon('bag')} Premio</span><b>${esc(d.prize)}</b>${bonus?'<small>'+bonus+'</small>':''}</div>
+  <div class="row tileDates">${icon('cal')}${fmt(d.start)} – ${fmt(d.end)}</div>
+  <div class="row between tileControls">
+   <button class="plain link" onclick="${allowed('ids')?'list':'detail'}(${i})">${d.runs.length} ${d.runs.length===1?'lanzamiento':'lanzamientos'}</button>
+   <div class="row">
+    ${allowed('edit')?`<button class="plain" title="Editar desafío" aria-label="Editar desafío" onclick="edit(${i})">${icon('edit')}</button>`:''}
+    ${allowed('ids')?`<button class="plain link" title="Gestionar IDs" aria-label="Gestionar IDs" onclick="run(${i})">${icon('cal')}</button>`:''}
+    ${allowed('delete')?`<button class="plain danger" title="Eliminar desafío" aria-label="Eliminar desafío" onclick="confirmDelete(${i})">${trashIcon()}</button>`:''}
+   </div>
+  </div>
+ </article>`
+}
 function render(){
 if(home){renderMonths();return}
 if(isPlus())$('removeMonth').hidden=!remote||!data.some(d=>periodOf(d)===period)
 let rows=data.flatMap((d,i)=>(mode?d.runs:[null]).map((r,j)=>({d,i,r,j,state:status(d,r)}))).filter(({d,state})=>periodOf(d)===period&&(!$('filter').value||state===$('filter').value)&&[d.name,d.id,d.code].join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()))
 if(mode)rows.sort((a,b)=>(b.r.day||'').localeCompare(a.r.day||''))
 $('count').textContent=rows.length
+layoutSwitch.hidden=mode
+Array.from(layoutSwitch.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(cardView===Boolean(i))))
+tiles.hidden=mode||!cardView||!rows.length
+$('grid').parentElement.hidden=!tiles.hidden
+$('foot').innerHTML=(isPlus()&&!mode&&data.some(d=>d.demo)?'<button class="plain link" onclick="clean()">Quitar ejemplos</button>':'')
+if(!tiles.hidden){
+ $('grid').replaceChildren()
+ tiles.innerHTML=rows.map(catalogTile).join('')
+ return
+}
+tiles.replaceChildren()
 $('grid').innerHTML='<thead><tr>'+(mode?['Desafío','Lanzamiento','IDs habilitados','Estado','Acciones']:['Código (Data)','Premio','Vigencia','Estado','Lanzamientos','Acciones']).filter(x=>adminToken||x!=='Acciones').map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(({d,i,r,j,state})=>{
 let k=d.type||'flag',color=({bolt:'#dc7812',phone:'#087e70',card:'#3777da'})[k]||'#5a4ff8'
 return `<tr><td><div class="row"><span class="icon" style="color:${color};background:${color}15">${icon(k)}</span><div><button class="openDetail" title="Ver detalle del desafío" onclick="detail(${i})">${esc(d.code)}</button><small>CRM: ${esc(d.id||"N/A")}${d.demo?' · Ejemplo':''}</small></div></div></td>${r?'<td>'+listLabel(d,r)+'</td><td>'+r.count.toLocaleString('es-AR')+'</td>':'<td><b>'+esc(d.prize)+'</b><small>'+(percent(d)==='N/A'?'':percent(d)+' · ')+'Tope '+amount(d)+'</small></td><td>'+fmt(d.start)+' – '+fmt(d.end)+'</td>'}<td><span class="badge ${state}">${state}</span></td>${r?'':'<td><button class="plain link" onclick="'+(allowed('ids')?'list':'detail')+'('+i+')">'+icon('cal')+d.runs.length+'</button></td>'}${adminToken?`<td><div class="row"><button class="plain" title="Editar" onclick="${r?'run('+i+','+j+')':'edit('+i+')'}">${icon('edit')}</button>${r?'<button class="plain link" onclick="download('+i+','+j+')">Descargar IDs</button><button class="plain danger" title="Eliminar ID" onclick="removeFromList('+i+')">'+trashIcon()+'</button>':'<button class="plain link" title="Gestionar IDs" onclick="run('+i+')">'+icon(d.runs.length?'cal':'plus')+'</button><button class="plain danger" title="Eliminar desafío" aria-label="Eliminar desafío" onclick="confirmDelete('+i+')">'+trashIcon()+'</button>'}</div></td>`:''}</tr>`
@@ -379,7 +434,6 @@ if(adminToken){
  }
 }
 if(!rows.length)$('grid').innerHTML='<tr><td class="empty">'+($('query').value||$('filter').value?'No hay resultados para estos filtros.':mode?'Todavía no hay lanzamientos.':adminToken?'Creá tu primer desafío para empezar.':'No hay desafíos para este mes.')+'</td></tr>'
-$('foot').innerHTML=(isPlus()&&!mode&&data.some(d=>d.demo)?'<button class="plain link" onclick="clean()">Quitar ejemplos</button>':'')
 }
 function detail(i){
   const d=data[i], state=status(d)
