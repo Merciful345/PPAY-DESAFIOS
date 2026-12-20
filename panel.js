@@ -81,7 +81,7 @@ async function saveProfile(c,actor,data){
   return v.trim()
  })
  values[1]=values[1].toUpperCase()||null
- requireValue(!values[1]||/^U[0-9]{5}$/.test(values[1]))
+ requireValue(!values[1]||/^U[0-9]{5,99}$/.test(values[1]))
  try{
   await c.query(`insert into ppay_panel.profiles(actor,full_name,employee_code,team,position_name,supervisor)
    values($1,$2,$3,$4,$5,$6) on conflict(actor) do update set full_name=$2,employee_code=$3,team=$4,position_name=$5,supervisor=$6`,[actor,...values])

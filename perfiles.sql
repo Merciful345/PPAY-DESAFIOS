@@ -2,7 +2,7 @@ begin;
 create table ppay_panel.profiles (
  actor text primary key,
  full_name text not null default '',
- employee_code text unique check(employee_code ~ '^U[0-9]{5}$'),
+ employee_code text unique check(employee_code ~ '^U[0-9]{5,99}$'),
  team text not null default '',
  position_name text not null default '',
  supervisor text not null default ''

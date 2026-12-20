@@ -210,7 +210,7 @@ function mountPanel(){
   }finally{submit.disabled=false}
  }
  function profileInputs(profile={}){
-  return Object.entries(profileFields).map(([key,label])=>`<label ${key==='full_name'?'class="wide"':''}>${label}<input name="${key}" autocomplete="off" value="${esc(profile[key]||'')}" ${key==='employee_code'?'placeholder="U12345" pattern="[uU][0-9]{5}" maxlength="6" title="U seguida de cinco números"':'maxlength="100"'}></label>`).join('')
+  return Object.entries(profileFields).map(([key,label])=>`<label ${key==='full_name'?'class="wide"':''}>${label}<input name="${key}" autocomplete="off" value="${esc(profile[key]||'')}" ${key==='employee_code'?'placeholder="U12345678" pattern="[uU][0-9]{5,99}" maxlength="100" title="U seguida de 5 a 99 dígitos"':'maxlength="100"'}></label>`).join('')
  }
  const readProfile=form=>Object.fromEntries(Object.keys(profileFields).map(key=>[key,form.elements[key].value.trim()]))
  function account(a,profile){
