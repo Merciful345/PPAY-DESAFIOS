@@ -18,29 +18,32 @@ async function transaction(action){
 function audit(c,user,action,detail=''){
  return c.query('insert into ppay_panel.events(actor,action,detail) values($1,$2,$3)',[user?.actor||'Sistema',action,String(detail).slice(0,180)])
 }
-async function login({username='',role,password},viewer=false){
- requireValue(['admin','plus'].includes(role)&&typeof username==='string')
+async function login({username='',password}){
+ requireValue(typeof username==='string')
  const name=username.trim().toLowerCase()
- requireValue(!name||role==='admin'&&/^[a-z0-9_.-]{3,40}$/.test(name),401)
- const account=name&&(await db.query('select * from ppay_panel.accounts where name=$1 and enabled',[name])).rows[0]
- if(name&&!account){
-  access.encode('invalid')
-  requireValue(false,401)
- }
- if(role!=='plus')access.verify(password,account||role)
+ requireValue(!name||/^[a-z0-9_.-]{3,40}$/.test(name),401)
  const token=crypto.randomBytes(32).toString('hex')
  return transaction(async c=>{
+  let role='admin',account
+  if(name){
+   account=(await c.query('select pass,permissions from ppay_panel.accounts where name=$1 and enabled for share',[name])).rows[0]
+   if(!account){access.encode('invalid');requireValue(false,401)}
+   access.verify(password,account)
+  }else{
+   try{access.verify(password,'admin')}
+   catch(e){if(e.status!==401)throw e;role='plus'}
+  }
   if(role==='plus'){
    // Serializar el primer cambio con los ingresos que aún usan la clave inicial.
    await c.query('select pg_advisory_xact_lock_shared(81745219)')
    const {rows:[saved]}=await c.query("select pass from ppay_panel.accounts where name='/plus'")
-   access.verify(password,saved||role)
+   try{access.verify(password,saved||role)}catch(e){if(e.status===503)requireValue(false,401);throw e}
   }
+  const viewer=account?.permissions.length===0
   await c.query('delete from ppay_panel.sessions where expires<=now()')
-  if(name)requireValue((await c.query('select name from ppay_panel.accounts where name=$1 and enabled and pass=$2 for share',[name,account.pass])).rowCount,401)
   await c.query('insert into ppay_panel.sessions(id,digest,level,account,viewer) values($1,$2,$3,$4,$5)',[crypto.randomUUID(),hash(token,viewer),role,name||null,viewer])
   await audit(c,{actor:name||('/'+role)},viewer?'Ingreso de consulta':'Inicio de sesión')
-  if(viewer)return {token}
+  if(viewer)return {token,role:'viewer'}
   return {token,role,permissions:account?.permissions||rights}
  })
 }

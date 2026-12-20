@@ -24,7 +24,7 @@ async function loadSite(){
   }catch{if(viewToken)lockSite()}
  }
  const showGate=(text,label,action)=>{
-  gate.innerHTML='<h2>'+text+'</h2><button class="primary">'+label+'</button><a href="/#/admin">Ingresar a administración</a>'
+  gate.innerHTML='<h2>'+text+'</h2><button class="primary">'+label+'</button>'
   gate.querySelector('button').onclick=action
  }
  let s
@@ -44,9 +44,8 @@ async function loadSite(){
    const result=await authorize('Iniciar sesión','Ingresá para consultar desafíos y beneficios.',
     (password,username)=>api('site-login',{password,username}),'Ingresar')
    if(!result)return
-   rememberViewer(result.token)
    gate.remove()
-   await boot()
+   await boot(result)
   }
   showGate('Acceso con cuenta','Iniciar sesión',enter)
   const poll=setInterval(async()=>{
@@ -63,7 +62,7 @@ async function loadSite(){
   exit.className='plain'
   exit.textContent='Cerrar sesión'
   exit.onclick=()=>{api('site-logout').catch(()=>{});lockSite()}
-  $('loginLink').before(exit)
+  $('loginLink').replaceWith(exit)
  }
  const banner=document.createElement('div')
  banner.id='noticeBar'

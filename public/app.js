@@ -158,14 +158,20 @@ async function openSettings(){
   }
  }catch(e){if(area.isConnected)area.textContent=cloudMessage(e)}
 }
-async function boot(){
- if(adminRoute()){
+async function boot(session){
+ if(!session&&adminRoute()){
+  session=await authorize('Iniciar sesión','Usá tu cuenta del sistema de desafíos.',
+   (password,username)=>api('admin-login',{password,username}),'Ingresar')
+  if(!session)return leaveAdmin()
+ }
+ if(session?.role==='viewer'){
+  rememberViewer(session.token)
+  if(adminRoute())history.replaceState(null,'','/')
+ }
+ if(session&&['admin','plus'].includes(session.role)){
+  history.replaceState(null,'',session.role==='plus'?'/#/admin/+':'/#/admin')
+  $('benefits')?.remove()
   $('loginLink').remove()
-  const role=adminRoute()
-  const session=await authorize(role==='plus'?'Administración avanzada':'Administración',
-   role==='plus'?'Ingresá con tu contraseña de Admin+.':'Ingresá para gestionar desafíos y listas de clientes.',
-   (password,username)=>api('admin-login',{password,role,username}),'Ingresar')
-  if(!session||session.role!==role||adminRoute()!==role)return leaveAdmin()
   permissions=session.permissions||[]
   document.body.classList.remove('sitePending')
   sessionRole=session.role
@@ -207,8 +213,13 @@ async function boot(){
   setTimeout(leaveAdmin,1799000)
   window.addEventListener('pageshow',e=>{if(e.persisted)leaveAdmin()})
  }else{
-  $('titleActions')?.remove()
   if(!await loadSite())return
+  $('titleActions')?.remove()
+  const benefits=document.createElement('button')
+  benefits.id='benefits'
+  benefits.textContent='Beneficios'
+  benefits.onclick=()=>{location.hash='/beneficios'}
+  $('launch').after(benefits)
   if(['#/beneficios','#/calculadora'].includes(location.hash)){
    const script=document.createElement('script')
    script.src='beneficios.js'
@@ -498,6 +509,7 @@ if(confirm('¿Quitar los desafíos de ejemplo?'))save(data.filter(d=>!d.demo))}
 function show(title,html){$('caption').textContent=title;$('body').innerHTML=html;$('err').textContent='';$('modal').showModal();$('modal').scrollTop=0}
 // Agregar las nuevas publicaciones al principio, con la fecha del despliegue.
 const updates=[
+ ['2026-12-20',[['Ingreso según la cuenta','Al iniciar sesión, el sistema abre la vista correspondiente a tus permisos.']]],
  ['2026-12-19',[
   ['Acceso al sitio','Admin+ puede exigir el inicio de sesión para consultar desafíos y beneficios. Si usás una computadora compartida, cerrá la sesión al terminar.'],
   ['Historial de actualizaciones','Desde el pie de página podés consultar qué cambió y cuándo.'],
@@ -582,13 +594,13 @@ function loginMarkup(title,description){
  <div class="loginBody">
   <h2 id="loginTitle">${esc(title)}</h2><p id="loginIntro">${esc(description)}</p>
   <form>
-   ${adminRoute()!=='plus'?`<div><label for="loginUser">Usuario <span>(opcional)</span></label>
+   <div><label for="loginUser">Usuario <span>(opcional)</span></label>
     <div class="loginInput">${svg('M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1')}
     <input id="loginUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="nombre.apellido" aria-describedby="userHint" autofocus></div>
-    <small id="userHint">Para la cuenta principal, dejá este campo vacío.</small></div>`:''}
+    <small id="userHint">Para la cuenta principal, dejá este campo vacío.</small></div>
    <div><label for="loginPass">Contraseña</label>
     <div class="loginInput">${svg('M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2')}
-     <input id="loginPass" name="current" autocomplete="current-password" type="password" placeholder="Ingresá tu contraseña" required maxlength="256" ${adminRoute()==='plus'?'autofocus':''}>
+     <input id="loginPass" name="current" autocomplete="current-password" type="password" placeholder="Ingresá tu contraseña" required maxlength="256">
      <button type="button" class="plain revealPass" aria-label="Mostrar contraseña" aria-controls="loginPass">
       ${svg('M2 12Q12-4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z')}
      </button>
@@ -613,7 +625,6 @@ function authorize(title,description,action,submitText='Confirmar'){
  const submit=form.querySelector('[type=submit]')
  const original=submit.innerHTML
  if(login){
-  if(!adminRoute())form.insertAdjacentHTML('afterend','<a class="adminAccess" href="/#/admin">Ingresar a administración</a>')
   box.setAttribute('aria-labelledby','loginTitle')
   box.setAttribute('aria-describedby','loginIntro')
   const toggle=box.querySelector('.revealPass')
@@ -1170,13 +1181,6 @@ async function openBook(){
 }
 $('importBook').onclick=openBook
 
-if(!adminRoute()){
- const benefits=document.createElement('button')
- benefits.id='benefits'
- benefits.textContent='Beneficios'
- benefits.onclick=()=>{location.hash='/beneficios'}
- $('launch').after(benefits)
-}
 if(['#/catalogo','#/lanzamientos'].includes(location.hash)){
  home=false;mode=location.hash==='#/lanzamientos'
  history.replaceState(null,'',location.pathname)

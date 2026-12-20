@@ -157,7 +157,7 @@ async function request(path,body){
   const {notice,maintenance,accent,login_required}=await panel.config()
   if(path==='/site-login'){
    check(login_required&&!maintenance,403)
-   return panel.login({username:body.username,password:body.password,role:'admin'},true)
+   return panel.login(body)
   }
   if(login_required){
    try{await panel.session(body.viewToken,true)}
