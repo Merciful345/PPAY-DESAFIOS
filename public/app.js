@@ -513,7 +513,7 @@ const updates=[
 $('updatesLink').onclick=()=>{
  const dateLabel=new Intl.DateTimeFormat('es-AR',{dateStyle:'long',timeZone:'UTC'})
  const prompt='<span class="cmdPath" aria-hidden="true">C:&#92;PPay&gt;</span>'
- show('Símbolo del sistema · Actualizaciones','<div class="updatesList" tabindex="0" role="region" aria-label="Historial de actualizaciones">'+updates.map(([date,items])=>
+ show('Actualizaciones','<div class="updatesList" tabindex="0" role="region" aria-label="Historial de actualizaciones">'+updates.map(([date,items])=>
   `<section><h3>${prompt} <span aria-hidden="true">actualizaciones</span> <time datetime="${date}">${dateLabel.format(new Date(date))}</time></h3>
    <ul>${items.map(([title,description])=>`<li><b>${esc(title)}</b><p>${esc(description)}</p></li>`).join('')}</ul></section>`
  ).join('')+'<div aria-hidden="true">'+prompt+' <span class="cmdCursor"></span></div></div>')
