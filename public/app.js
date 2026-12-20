@@ -512,8 +512,8 @@ const updates=[
 ]
 $('updatesLink').onclick=()=>{
  const dateLabel=new Intl.DateTimeFormat('es-AR',{dateStyle:'long',timeZone:'UTC'})
- show('Actualizaciones','<div class="updatesList">'+updates.map(([date,items],index)=>
-  `<section><h3><time datetime="${date}">${dateLabel.format(new Date(date))}</time>${index===0?'<span class="count">Última actualización</span>':''}</h3>
+ show('Actualizaciones','<div class="updatesList">'+updates.map(([date,items])=>
+  `<section><h3><time datetime="${date}">${dateLabel.format(new Date(date))}</time></h3>
    <ul>${items.map(([title,description])=>`<li><b>${esc(title)}</b><p>${esc(description)}</p></li>`).join('')}</ul></section>`
  ).join('')+'</div>')
 }
