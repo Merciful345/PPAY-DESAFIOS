@@ -541,7 +541,7 @@ $('updatesLink').before(suggestButton)
 suggestButton.onclick=()=>{
  show('Dejar una sugerencia',`<form id="feedbackForm">
  <label class="wide">¿Qué te gustaría mejorar?<textarea name="message" rows="5" required maxlength="1000" placeholder="Contanos qué te ayudaría en tu trabajo diario." autofocus></textarea></label>
- <small class="wide">La recibirá Admin+${canManage()||viewToken?' junto con tu usuario':''}. Evitá incluir IDs de clientes, contraseñas o datos personales.</small>
+ <small class="wide">Evitá incluir IDs de clientes, contraseñas o datos personales.</small>
  <div class="wide row between"><small>0 / 1000</small><button class="primary">Enviar sugerencia</button></div>
  <div class="wide danger" role="alert"></div></form>`)
  const form=$('feedbackForm'),input=form.elements.message,submit=form.querySelector('button'),error=form.querySelector('[role=alert]')
