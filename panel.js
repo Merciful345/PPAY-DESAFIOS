@@ -142,6 +142,28 @@ async function change(user,body){
 async function config(){
  return (await db.query('select notice,maintenance,accent,backup_days,login_required from ppay_panel.config where id=1')).rows[0]
 }
+async function suggest(user,message){
+ requireValue(typeof message==='string'&&message.trim()&&message.length<=1000)
+ const actor=user?.actor||'Visitante'
+ return transaction(async c=>{
+  await c.query('select pg_advisory_xact_lock(81745220)')
+  const {rows:[recent]}=await c.query("select count(*) n, bool_or(actor=$1 and message=$2) duplicate from ppay_panel.suggestions where created>now()-interval '1 minute'",[actor,message.trim()])
+  if(recent.duplicate)return {ok:true}
+  requireValue(Number(recent.n)<30,429)
+  await c.query('insert into ppay_panel.suggestions(id,actor,message) values($1,$2,$3)',[crypto.randomUUID(),actor,message.trim()])
+  return {ok:true}
+ })
+}
+async function suggestions(user,{id,reviewed,page=0}){
+ requireValue(user.level==='plus',403)
+ requireValue(Number.isSafeInteger(page)&&page>=0&&page<1000000)
+ if(id!==undefined){
+  requireValue(typeof reviewed==='boolean'&&typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id))
+  requireValue((await db.query('update ppay_panel.suggestions set reviewed=$2 where id=$1',[id,reviewed])).rowCount,404)
+ }
+ const {rows}=await db.query('select * from ppay_panel.suggestions order by reviewed,created desc,id limit 21 offset $1',[page*20])
+ return {items:rows.slice(0,20),more:rows.length>20}
+}
 async function dashboard(user){
  const rows=async sql=>(await db.query(sql)).rows
  const start=Date.now()
@@ -163,4 +185,4 @@ async function metric(keys){
  insert into ppay_panel.hits select distinct dt::date,concat(d.datos->>'period',' · ',d.datos->>'code'),1 from t,desafios_ppay.desafios d join desafios_ppay.lanzamientos l on d.clave=l.desafio
  where l.clave=any($1::uuid[]) on conflict(day,code) do update set total=hits.total+1`,[keys,keys.length?0:1])
 }
-module.exports={audit,login,session,permit,change,config,dashboard,metric,personalPassword}
+module.exports={audit,login,session,permit,change,config,dashboard,metric,personalPassword,suggest,suggestions}

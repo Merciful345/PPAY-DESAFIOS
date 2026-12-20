@@ -532,6 +532,35 @@ const updates=[
   ['Primera versión','Se publicó el catálogo de desafíos de Personal Pay con la consulta por ID de cliente.']
  ]]
 ]
+const suggestButton=document.createElement('button')
+suggestButton.className='plain'
+suggestButton.id='suggestButton'
+suggestButton.setAttribute('aria-haspopup','dialog')
+suggestButton.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 3h14q3 0 3 3v9q0 3-3 3H9l-6 4V6q0-3 2-3Z"/><path d="M7 9h10M7 13h6"/></svg>Sugerencias'
+$('updatesLink').before(suggestButton)
+suggestButton.onclick=()=>{
+ show('Dejar una sugerencia',`<form id="feedbackForm">
+ <label class="wide">¿Qué te gustaría mejorar?<textarea name="message" rows="5" required maxlength="1000" placeholder="Contanos qué te ayudaría en tu trabajo diario." autofocus></textarea></label>
+ <small class="wide">La recibirá Admin+${canManage()||viewToken?' junto con tu usuario':''}. Evitá incluir IDs de clientes, contraseñas o datos personales.</small>
+ <div class="wide row between"><small>0 / 1000</small><button class="primary">Enviar sugerencia</button></div>
+ <div class="wide danger" role="alert"></div></form>`)
+ const form=$('feedbackForm'),input=form.elements.message,submit=form.querySelector('button'),error=form.querySelector('[role=alert]')
+ input.oninput=()=>{form.querySelector('.row small').textContent=input.value.length+' / 1000';error.textContent=''}
+ input.focus()
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(!input.value.trim()){error.textContent='Escribí tu sugerencia antes de enviarla.';return}
+  submit.disabled=input.readOnly=true
+  submit.textContent='Enviando…'
+  try{
+   await api('suggest',{message:input.value.trim()})
+   if(form.isConnected){
+    form.innerHTML='<p class="wide" role="status">¡Gracias! Recibimos tu sugerencia.</p><button type="button" class="primary wide">Cerrar</button>'
+    form.querySelector('button').onclick=()=>$('modal').close()
+   }
+  }catch(err){error.textContent=err.message;submit.disabled=input.readOnly=false;submit.textContent='Enviar sugerencia'}
+ }
+}
 $('updatesLink').onclick=()=>{
  const dateLabel=new Intl.DateTimeFormat('es-AR',{dateStyle:'long',timeZone:'UTC'})
  const prompt='<span class="cmdPath" aria-hidden="true">C:&#92;PPay&gt;</span>'
@@ -965,7 +994,7 @@ $('clientId').oninput = () => {
 
 ﻿let remote=false, revision=0, pendingCloud=false
 async function api(path,body={}){
- const publicRead=['account','site','site-login','site-logout','catalog','lookup','revision','query-count'].includes(path)
+ const publicRead=['suggest','account','site','site-login','site-logout','catalog','lookup','revision','query-count'].includes(path)
  if(!publicRead&&!canManage()&&!(path==='admin-login'&&adminRoute()))throw Error('Acceso restringido.')
  const operation=publicRead&&!canManage()?path:'manage-'+path
  const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(operation):'http://127.0.0.1:3011/'+operation,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:path==='backup'?310000:180000),keepalive:path==='logout'||path==='site-logout',body:JSON.stringify({...body,viewToken:publicRead&&!canManage()?viewToken:undefined,adminToken:canManage()?adminToken:''})})
@@ -977,6 +1006,7 @@ async function api(path,body={}){
  if(path==='workbook'&&!res.ok&&res.status!==401){const error=await res.json();throw Error(error.message||'No se pudo completar la importación. Volvé a revisar la URL.')}
  if(res.status===413)throw Error('El archivo supera el límite de carga del servidor. Usá Importar por URL o cargalo en la versión local.')
  if(res.status===401)throw Error('Contraseña incorrecta.')
+ if(res.status===429)throw Error('Hay muchos envíos. Volvé a intentar en un minuto.')
  if(res.status===423)throw Error('Solo se admite una lista por desafío.')
  if(res.status===404)throw Error('El ID no figura en este desafío.')
  if(!res.ok)throw Error(res.status===409?'Los datos cambiaron en otra sesión. Actualizá la página antes de continuar.':res.status===413?'La carga supera los 96 MB.':'No se pudo completar la operación. Volvé a intentar.')

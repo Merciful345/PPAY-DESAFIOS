@@ -155,8 +155,8 @@ async function loadSite(){
  return true
 }
 function mountPanel(){
- const names=['Resumen','Usuarios','Estadísticas','Auditoría','Bases de datos','Respaldos','Comunicados','Configuración','Seguridad']
- const icons=['grid','card','bolt','edit','bag','cal','flag','grid','card']
+ const names=['Resumen','Usuarios','Estadísticas','Auditoría','Bases de datos','Respaldos','Comunicados','Configuración','Seguridad','Sugerencias']
+ const icons=['grid','card','bolt','edit','bag','cal','flag','grid','card','edit']
  const rights={edit:'Crear y editar desafíos',ids:'Gestionar y descargar IDs',import:'Importar por URL',delete:'Eliminar desafíos individuales',stats:'Ver estadísticas'}
  const dateTime=v=>new Date(v).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})
  const num=n=>Number(n).toLocaleString('es-AR')
@@ -211,6 +211,25 @@ function mountPanel(){
    save({kind:'account',create:!a,name:f.elements.username.value,password:f.elements.password.value,enabled:f.elements.enabled.checked,permissions:Object.keys(rights).filter(k=>f.elements[k].checked)},f)
   }
  }
+ let inboxPage=0
+ async function inbox(payload={}){
+  const request=++nonce
+  area.innerHTML='<p>Cargando sugerencias…</p>'
+  try{
+   const {items,more}=await api('suggestions',{page:inboxPage,...payload})
+   if(request!==nonce)return
+   area.innerHTML=items.map(s=>card(esc(s.actor)+' · '+dateTime(s.created),
+    '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(s.message)+'</p><div class="row between"><span class="badge '+(s.reviewed?'Finalizado':'Activo')+'">'+(s.reviewed?'Revisada':'Pendiente')+'</span><button data-review>'+ (s.reviewed?'Volver a pendiente':'Marcar como revisada')+'</button></div>')).join('')||'<p>Todavía no hay sugerencias.</p>'
+   area.querySelectorAll('[data-review]').forEach((b,i)=>b.onclick=()=>inbox({id:items[i].id,reviewed:!items[i].reviewed}))
+   if(inboxPage||more){
+    area.insertAdjacentHTML('beforeend','<div class="row between"><button id="inboxPrev">Anterior</button><span>Página '+(inboxPage+1)+'</span><button id="inboxNext">Siguiente</button></div>')
+    $('inboxPrev').disabled=!inboxPage
+    $('inboxNext').disabled=!more
+    $('inboxPrev').onclick=()=>{inboxPage--;inbox()}
+    $('inboxNext').onclick=()=>{inboxPage++;inbox()}
+   }
+  }catch(e){if(request===nonce)area.textContent=cloudMessage(e)}
+ }
  async function open(index,message=''){
   if(!isPlus())return
   const key=++nonce
@@ -218,6 +237,7 @@ function mountPanel(){
   main.hidden=true;box.hidden=false;entry.classList.add('on')
   $('panelTitle').textContent=names[page]
   box.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('selected',+b.dataset.page===page))
+  if(page===9){inboxPage=0;return inbox()}
   area.innerHTML='<p>Cargando…</p>'
   try{
    const [s,space,backup]=await Promise.all([api('dashboard'),[0,4].includes(page)?api('storage'):null,[4,5].includes(page)?api('backup-status').catch(()=>null):null])

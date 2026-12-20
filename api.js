@@ -134,6 +134,12 @@ async function execute(path,body,role){
 async function request(path,body){
  check(body&&typeof body==='object'&&!Array.isArray(body))
  const management=path.startsWith('/manage-')
+ if(path==='/suggest'||path==='/manage-suggest'){
+  const cfg=await panel.config()
+  check(management||!cfg.maintenance,403)
+  const user=management?await panel.session(body.adminToken):cfg.login_required?await panel.session(body.viewToken,true):null
+  return panel.suggest(user,body.message)
+ }
  if(path==='/account'||path==='/manage-account'){
   const user=await panel.session(management?body.adminToken:body.viewToken,!management)
   const cfg=await panel.config()
@@ -153,6 +159,7 @@ async function request(path,body){
    await pool.query('delete from ppay_panel.sessions where id=$1',[role.id])
    return {ok:true}
   }
+  if(path==='/suggestions')return panel.suggestions(role,body)
   if(path==='/dashboard')return panel.dashboard(role)
   if(path==='/panel-change')return panel.change(role,body)
  }else{
