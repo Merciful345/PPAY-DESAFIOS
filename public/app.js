@@ -488,6 +488,35 @@ function clean(){
  if(!canManage())return
 if(confirm('¿Quitar los desafíos de ejemplo?'))save(data.filter(d=>!d.demo))}
 function show(title,html){$('caption').textContent=title;$('body').innerHTML=html;$('err').textContent='';$('modal').showModal();$('modal').scrollTop=0}
+// Agregar las nuevas publicaciones al principio, con la fecha del despliegue.
+const updates=[
+ ['2026-12-19',[
+  ['Historial de actualizaciones','Desde el pie de página podés consultar qué cambió y cuándo.'],
+  ['Catálogo en tarjetas','Alterná entre tabla y tarjetas junto a los filtros. El navegador recuerda tu elección.'],
+  ['Beneficios por mes','Al buscar un cliente, primero aparecen los beneficios del mes actual. Abrí el histórico para consultar los anteriores.'],
+  ['Calculadora de reintegros','En Beneficios podés calcular el reintegro según el importe, el porcentaje y el tope disponible.'],
+  ['Carga de participantes','Las listas grandes se envían por partes. Se conservan los IDs anteriores y se omiten los duplicados.'],
+  ['Administración','Admin+ incorpora gestión de usuarios, estadísticas, auditoría, comunicados, respaldos y cambio de contraseña. Las cargas usan la sesión activa.']
+ ]],
+ ['2026-12-18',[
+  ['Resultados más claros','Las tarjetas muestran el premio, el tope y las fechas de vigencia en el mismo orden para facilitar la comparación.'],
+  ['Consultas y acceso','El pie de página muestra el total de consultas y el acceso a administración.']
+ ]],
+ ['2026-12-17',[
+  ['Búsqueda automática','Al pegar el ID completo se inicia la búsqueda. El botón Ayuda explica cómo consultar las condiciones.'],
+  ['Gestión de desafíos','La edición y la carga de participantes requieren acceso de administración. Se amplió la compatibilidad con libros mensuales.']
+ ]],
+ ['2026-12-16',[
+  ['Primera versión','Se publicó el catálogo de desafíos de Personal Pay con la consulta por ID de cliente.']
+ ]]
+]
+$('updatesLink').onclick=()=>{
+ const dateLabel=new Intl.DateTimeFormat('es-AR',{dateStyle:'long',timeZone:'UTC'})
+ show('Actualizaciones','<div class="updatesList">'+updates.map(([date,items],index)=>
+  `<section><h3><time datetime="${date}">${dateLabel.format(new Date(date))}</time>${index===0?'<span class="count">Última actualización</span>':''}</h3>
+   <ul>${items.map(([title,description])=>`<li><b>${esc(title)}</b><p>${esc(description)}</p></li>`).join('')}</ul></section>`
+ ).join('')+'</div>')
+}
 function actions(){return '<div class="row wide between"><small>Los cambios válidos se guardan automáticamente.</small><button type="button" class="primary" onclick="finishDialog()">Cerrar</button></div>'}
 function edit(i=-1){
  if(!allowed('edit'))return
