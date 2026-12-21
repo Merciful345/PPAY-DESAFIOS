@@ -160,10 +160,11 @@ async function request(path,body){
    return {ok:true}
   }
   if(path==='/suggestions')return panel.suggestions(role,body)
+  if(path==='/update-change')return panel.changeUpdate(role,body)
   if(path==='/dashboard')return panel.dashboard(role)
   if(path==='/panel-change')return panel.change(role,body)
  }else{
-  check(['/catalog','/revision','/lookup','/query-count','/site','/site-login','/site-logout'].includes(path),403)
+  check(['/updates','/catalog','/revision','/lookup','/query-count','/site','/site-login','/site-logout'].includes(path),403)
   if(path==='/site-logout'){
    const viewer=await panel.session(body.viewToken,true)
    await pool.query('delete from ppay_panel.sessions where viewer and id=$1',[viewer.id])
@@ -185,6 +186,7 @@ async function request(path,body){
   if(path==='/site')return {notice,maintenance,accent,login_required,actor:viewer?.actor}
   check(!maintenance,503)
  }
+ if(path==='/updates')return panel.updates()
  if(path==='/query-count'){
   return (await pool.query("select case when is_called then last_value else 0 end as total from desafios_ppay.consultas")).rows[0]
  }

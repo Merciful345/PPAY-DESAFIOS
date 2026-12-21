@@ -59,3 +59,7 @@ nav #profileButton svg{display:block;width:100%;height:100%}
 .profileData dt{font-size:13px;color:var(--muted,#636780)}
 .profileData dd{margin:3px 0 0;font-weight:600;font-size:15px;overflow-wrap:anywhere}
 #accountEditor input[name=employee_code],#mainProfile input[name=employee_code]{text-transform:uppercase}
+.updatesList .fixTag{color:#8fd7ff}
+#modal .updatesList p,.releaseEntry p{white-space:pre-wrap}
+.releaseEntry{overflow-wrap:anywhere}
+#releaseEditor select{width:100%}

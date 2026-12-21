@@ -60,7 +60,7 @@ function permit(user,path,body){
  if(user.level==='plus')return
  const can=k=>user.permissions.includes(k)
  if(path==='/upload-part'||path==='/append-ids')return requireValue(can('edit')&&can('ids'),403)
- if(['/catalog','/revision','/lookup','/query-count','/verify','/logout'].includes(path))return
+ if(['/updates','/catalog','/revision','/lookup','/query-count','/verify','/logout'].includes(path))return
  if(path==='/save'){
   requireValue(body.delta===true&&Array.isArray(body.records)&&body.records.length<=1&&Array.isArray(body.removed),403)
   if(body.removed.length)requireValue(can('delete')&&!body.records.length,403)
@@ -164,6 +164,35 @@ async function change(user,body){
 async function config(){
  return (await db.query('select notice,maintenance,accent,backup_days,login_required from ppay_panel.config where id=1')).rows[0]
 }
+async function updates(){
+ return (await db.query(`select id,revision,to_char(published,'YYYY-MM-DD') as day,kind,title,description
+  from ppay_panel.updates order by published desc,id desc`)).rows
+}
+async function changeUpdate(user,{action,id,revision,day,kind,title,description}){
+ requireValue(user.level==='plus',403)
+ requireValue(['create','edit','delete'].includes(action))
+ if(action!=='create')requireValue(Number.isInteger(id)&&Number.isInteger(revision))
+ if(action!=='delete'){
+  requireValue(typeof day==='string'&&/^[1-9]\d{3}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day)
+  requireValue(['fix','update'].includes(kind))
+  requireValue(typeof title==='string'&&title.trim()&&title.length<=120)
+  requireValue(typeof description==='string'&&description.trim()&&description.length<=2000)
+ }
+ return transaction(async c=>{
+  let result
+  if(action==='delete'){
+   result=await c.query('delete from ppay_panel.updates where id=$1 and revision=$2 returning title',[id,revision])
+  }else{
+   const values=[day,kind,title.trim(),description.trim()]
+   result=action==='create'
+    ?await c.query('insert into ppay_panel.updates(published,kind,title,description) values($1,$2,$3,$4) returning title',values)
+    :await c.query('update ppay_panel.updates set published=$1,kind=$2,title=$3,description=$4,revision=revision+1 where id=$5 and revision=$6 returning title',[...values,id,revision])
+  }
+  requireValue(result.rowCount,409)
+  await audit(c,user,{create:'Publicación creada',edit:'Publicación editada',delete:'Publicación eliminada'}[action],result.rows[0].title)
+  return {ok:true}
+ })
+}
 async function suggest(user,message){
  requireValue(typeof message==='string'&&message.trim()&&message.length<=1000)
  const actor=user?.actor||'Visitante'
@@ -208,4 +237,4 @@ async function metric(keys){
  insert into ppay_panel.hits select distinct dt::date,concat(d.datos->>'period',' · ',d.datos->>'code'),1 from t,desafios_ppay.desafios d join desafios_ppay.lanzamientos l on d.clave=l.desafio
  where l.clave=any($1::uuid[]) on conflict(day,code) do update set total=hits.total+1`,[keys,keys.length?0:1])
 }
-module.exports={audit,login,session,permit,change,config,dashboard,metric,personalPassword,suggest,suggestions,profile}
+module.exports={audit,login,session,permit,change,config,dashboard,metric,personalPassword,suggest,suggestions,profile,updates,changeUpdate}

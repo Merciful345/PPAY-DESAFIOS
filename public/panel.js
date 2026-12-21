@@ -168,8 +168,8 @@ async function loadSite(){
  return true
 }
 function mountPanel(){
- const names=['Resumen','Usuarios','Estadísticas','Auditoría','Bases de datos','Respaldos','Comunicados','Configuración','Seguridad','Sugerencias']
- const icons=['grid','card','bolt','edit','bag','cal','flag','grid','card','edit']
+ const names=['Resumen','Usuarios','Estadísticas','Auditoría','Bases de datos','Respaldos','Comunicados','Configuración','Seguridad','Sugerencias','Actualizaciones']
+ const icons=['grid','card','bolt','edit','bag','cal','flag','grid','card','edit','cal']
  const rights={edit:'Crear y editar desafíos',ids:'Gestionar y descargar IDs',import:'Importar por URL',delete:'Eliminar desafíos individuales',stats:'Ver estadísticas'}
  const dateTime=v=>new Date(v).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})
  const num=n=>Number(n).toLocaleString('es-AR')
@@ -229,6 +229,54 @@ function mountPanel(){
    save({kind:'account',profile:readProfile(f),create:!a,name:f.elements.username.value,password:f.elements.password.value,enabled:f.elements.enabled.checked,permissions:Object.keys(rights).filter(k=>f.elements[k].checked)},f)
   }
  }
+ function releaseEditor(item,remove=false){
+  const action=remove?'delete':item?'edit':'create'
+  const heading=remove?'Eliminar publicación':item?'Editar publicación':'Nueva publicación'
+  show(heading,`<form id="releaseEditor">
+   ${remove?`<p class="wide">¿Querés eliminar «${esc(item.title)}» del historial? Esta acción no se puede deshacer.</p>`:`
+    <label>Tipo<select name="kind"><option value="update">Actualización</option><option value="fix" ${item?.kind==='fix'?'selected':''}>Fix</option></select></label>
+    <label>Fecha<input type="date" required name="day" min="1000-01-01" max="9999-12-31" value="${item?.day||date()}"></label>
+    <label class="wide">Título<input name="title" maxlength="120" required value="${esc(item?.title||'')}"></label>
+    <label class="wide">Descripción<textarea name="description" maxlength="2000" rows="5" required>${esc(item?.description||'')}</textarea></label>`}
+   <div class="wide row between"><button type="button">Cancelar</button><button type="submit" class="${remove?'danger':'primary'}">${remove?'Eliminar':item?'Guardar cambios':'Publicar'}</button></div>
+  </form>`)
+  const form=$('releaseEditor')
+  form.querySelector('[type=button]').onclick=()=>$('modal').close()
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   const fields=Object.fromEntries(new FormData(form))
+   if(!remove&&(!fields.title.trim()||!fields.description.trim())){
+    $('err').textContent='Completá el título y la descripción.'
+    return
+   }
+   const submit=form.querySelector('[type=submit]')
+   submit.disabled=true
+   $('err').textContent=''
+   try{
+    await api('update-change',{action,id:item?.id,revision:item?.revision,...fields})
+    if(form.isConnected)$('modal').close()
+    if(page===10)await open(10,remove?'Publicación eliminada':item?'Cambios guardados':'Publicación agregada')
+   }catch(error){if(form.isConnected)$('err').textContent=error.message}
+   finally{submit.disabled=false}
+  }
+ }
+ async function releases(key,message){
+  try{
+   const items=await api('updates')
+   if(key!==nonce)return
+   area.innerHTML='<div class="row between">'+button('addRelease','Nueva publicación')+'<small>'+esc(message)+'</small></div>'+
+    (items.map(item=>`<section class="plusCard releaseEntry">
+     <div class="row between"><span class="badge ${item.kind==='fix'?'Programado':'Activo'}">${releaseType(item.kind)}</span><small>${releaseDate.format(new Date(item.day))}</small></div>
+     <h3>${esc(item.title)}</h3><p>${esc(item.description)}</p>
+     <div class="row"><button data-edit>Editar</button><button class="plain danger" data-delete>Eliminar</button></div>
+    </section>`).join('')||'<p>Todavía no hay publicaciones.</p>')
+   $('addRelease').onclick=()=>releaseEditor()
+   area.querySelectorAll('.releaseEntry').forEach((entry,i)=>{
+    entry.querySelector('[data-edit]').onclick=()=>releaseEditor(items[i])
+    entry.querySelector('[data-delete]').onclick=()=>releaseEditor(items[i],true)
+   })
+  }catch(e){if(key===nonce)area.textContent=cloudMessage(e)}
+ }
  let inboxPage=0
  async function inbox(payload={}){
   const request=++nonce
@@ -255,6 +303,7 @@ function mountPanel(){
   main.hidden=true;box.hidden=false;entry.classList.add('on')
   $('panelTitle').textContent=names[page]
   box.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('selected',+b.dataset.page===page))
+  if(page===10)return releases(key,message)
   if(page===9){inboxPage=0;return inbox()}
   area.innerHTML='<p>Cargando…</p>'
   try{

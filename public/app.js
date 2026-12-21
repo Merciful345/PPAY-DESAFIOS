@@ -520,30 +520,6 @@ function clean(){
  if(!canManage())return
 if(confirm('¿Quitar los desafíos de ejemplo?'))save(data.filter(d=>!d.demo))}
 function show(title,html){$('caption').textContent=title;$('body').innerHTML=html;$('err').textContent='';$('modal').showModal();$('modal').scrollTop=0}
-// Agregar las nuevas publicaciones al principio, con la fecha del despliegue.
-const updates=[
- ['2026-12-20',[['Ingreso según la cuenta','Al iniciar sesión, el sistema abre la vista correspondiente a tus permisos.']]],
- ['2026-12-19',[
-  ['Acceso al sitio','Admin+ puede exigir el inicio de sesión para consultar desafíos y beneficios. Si usás una computadora compartida, cerrá la sesión al terminar.'],
-  ['Historial de actualizaciones','Desde el pie de página podés consultar qué cambió y cuándo.'],
-  ['Catálogo en tarjetas','Alterná entre tabla y tarjetas junto a los filtros. El navegador recuerda tu elección.'],
-  ['Beneficios por mes','Al buscar un cliente, primero aparecen los beneficios del mes actual. Abrí el histórico para consultar los anteriores.'],
-  ['Calculadora de reintegros','En Beneficios podés calcular el reintegro según el importe, el porcentaje y el tope disponible.'],
-  ['Carga de participantes','Las listas grandes se envían por partes. Se conservan los IDs anteriores y se omiten los duplicados.'],
-  ['Administración','Admin+ incorpora gestión de usuarios, estadísticas, auditoría, comunicados, respaldos y cambio de contraseña. Las cargas usan la sesión activa.']
- ]],
- ['2026-12-18',[
-  ['Resultados más claros','Las tarjetas muestran el premio, el tope y las fechas de vigencia en el mismo orden para facilitar la comparación.'],
-  ['Consultas y acceso','El pie de página muestra el total de consultas y el acceso a administración.']
- ]],
- ['2026-12-17',[
-  ['Búsqueda automática','Al pegar el ID completo se inicia la búsqueda. El botón Ayuda explica cómo consultar las condiciones.'],
-  ['Gestión de desafíos','La edición y la carga de participantes requieren acceso de administración. Se amplió la compatibilidad con libros mensuales.']
- ]],
- ['2026-12-16',[
-  ['Primera versión','Se publicó el catálogo de desafíos de Personal Pay con la consulta por ID de cliente.']
- ]]
-]
 const suggestButton=document.createElement('button')
 suggestButton.className='plain'
 suggestButton.id='suggestButton'
@@ -573,13 +549,26 @@ suggestButton.onclick=()=>{
   }catch(err){error.textContent=err.message;submit.disabled=input.readOnly=false;submit.textContent='Enviar sugerencia'}
  }
 }
-$('updatesLink').onclick=()=>{
- const dateLabel=new Intl.DateTimeFormat('es-AR',{dateStyle:'long',timeZone:'UTC'})
+const releaseDate=new Intl.DateTimeFormat('es-AR',{dateStyle:'long',timeZone:'UTC'})
+function releaseType(kind){
+ return kind==='fix'?'Fix':'Actualización'
+}
+$('updatesLink').onclick=async()=>{
  const prompt='<span class="cmdPath" aria-hidden="true">C:&#92;PPay&gt;</span>'
- show('Actualizaciones','<div class="updatesList" tabindex="0" role="region" aria-label="Historial de actualizaciones">'+updates.map(([date,items])=>
-  `<section><h3>${prompt} <span aria-hidden="true">actualizaciones</span> <time datetime="${date}">${dateLabel.format(new Date(date))}</time></h3>
-   <ul>${items.map(([title,description])=>`<li><b>${esc(title)}</b><p>${esc(description)}</p></li>`).join('')}</ul></section>`
- ).join('')+'<div aria-hidden="true">'+prompt+' <span class="cmdCursor"></span></div></div>')
+ show('Actualizaciones','<div class="updatesList" tabindex="0" role="region" aria-label="Historial de actualizaciones">Cargando…</div>')
+ const list=$('body').querySelector('.updatesList')
+ try{
+  const rows=await api('updates')
+  const groups=new Map()
+  for(const item of rows){
+   if(!groups.has(item.day))groups.set(item.day,[])
+   groups.get(item.day).push(item)
+  }
+  list.innerHTML=([...groups].map(([day,items])=>
+   `<section><h3>${prompt} <span aria-hidden="true">actualizaciones</span> <time datetime="${esc(day)}">${releaseDate.format(new Date(day))}</time></h3>
+    <ul>${items.map(item=>`<li><span class="${item.kind==='fix'?'fixTag':'cmdPath'}">[${releaseType(item.kind)}]</span> <b>${esc(item.title)}</b><p>${esc(item.description)}</p></li>`).join('')}</ul></section>`
+  ).join('')||'Todavía no hay publicaciones.')+'<div aria-hidden="true">'+prompt+' <span class="cmdCursor"></span></div>'
+ }catch(e){list.textContent=cloudMessage(e)}
 }
 function actions(){return '<div class="row wide between"><small>Los cambios válidos se guardan automáticamente.</small><button type="button" class="primary" onclick="finishDialog()">Cerrar</button></div>'}
 function edit(i=-1){
@@ -1010,7 +999,7 @@ $('clientId').oninput = () => {
 
 ﻿let remote=false, revision=0, pendingCloud=false
 async function api(path,body={}){
- const publicRead=['suggest','account','site','site-login','site-logout','catalog','lookup','revision','query-count'].includes(path)
+ const publicRead=['updates','suggest','account','site','site-login','site-logout','catalog','lookup','revision','query-count'].includes(path)
  if(!publicRead&&!canManage()&&!(path==='admin-login'&&adminRoute()))throw Error('Acceso restringido.')
  const operation=publicRead&&!canManage()?path:'manage-'+path
  const res=await fetch(location.protocol==='https:'?'/api/handler?action='+encodeURIComponent(operation):'http://127.0.0.1:3011/'+operation,{method:'POST',headers:{'Content-Type':'application/json','X-Desafios':'1'},signal:AbortSignal.timeout(path==='catalog'?20000:path==='workbook'?900000:path==='backup'?310000:180000),keepalive:path==='logout'||path==='site-logout',body:JSON.stringify({...body,viewToken:publicRead&&!canManage()?viewToken:undefined,adminToken:canManage()?adminToken:''})})
